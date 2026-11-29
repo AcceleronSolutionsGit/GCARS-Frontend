@@ -1171,7 +1171,6 @@ export default function SuperAdmin() {
           { key: 'rbac',     label: '🛡 Roles & Permissions' },
           { key: 'owners',   label: '💰 Budget Owners' },
           { key: 'settings', label: '⚙ System Settings' },
-          { key: 'creds',    label: '🔑 Test Credentials' },
         ].map(t => (
           <button key={t.key} className={`tab-btn ${tab === t.key ? 'active' : ''}`} onClick={() => setTab(t.key)}>
             {t.label}
@@ -1778,62 +1777,7 @@ export default function SuperAdmin() {
       )}
 
 
-      {/* ══ Test Credentials Tab ══ */}
-      {tab === 'creds' && (
 
-        <div>
-          <div style={{ marginBottom: 20 }}>
-            <h2 style={{ color: 'var(--text-primary)', fontSize: 17, marginBottom: 6 }}>Test Credentials</h2>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-              Use these accounts to test the complete CAPEX/OPEX approval flow. Run <code style={{ background: 'var(--glass-2)', padding: '2px 7px', borderRadius: 4, fontSize: 12 }}>node seed_test_users.js</code> in the backend folder to create/reset these users.
-            </p>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px,1fr))', gap: 14 }}>
-            {[
-              { role: 'Employee / Requester',      user: 'emp_kumar',         pass: 'Kumar@1234',       type: 'user',         desc: 'Raises CAPEX/OPEX requests', icon: '🧑', color: 'var(--blue-xl)' },
-              { role: 'Supervisor (L1)',            user: 'supervisor_singh',  pass: 'Supervisor@1234',  type: 'supervisor',   desc: 'First-level approval', icon: '👨‍💼', color: 'var(--teal-l)' },
-              { role: 'IT Admin / PS Review',      user: 'it_sharma',         pass: 'ItAdmin@1234',     type: 'it_admin',     desc: 'Optional IT asset review', icon: '💻', color: 'var(--purple-l)' },
-              { role: 'Budget Owner (L2)',          user: 'budgetowner_Joshi', pass: 'Budget@1234',      type: 'budget_owner', desc: 'Validates budget availability', icon: '💰', color: 'var(--primary-l)' },
-              { role: 'Accountant (L3)',            user: 'accountant_verma',  pass: 'Acct@1234',        type: 'accountant',   desc: 'Finance desk verification', icon: '🧮', color: 'var(--blue-xl)' },
-              { role: 'CFO (L4)',                  user: 'cfo_gupta',         pass: 'CFO@12345',        type: 'cfo',          desc: 'Required for amounts > ₹5L', icon: '🏦', color: 'var(--primary-l)' },
-              { role: 'CMD / MD (L5)',              user: 'cmd_mehta',         pass: 'CMD@12345',        type: 'cmd',          desc: 'Required for amounts > ₹25L', icon: '👔', color: 'var(--coral-l)' },
-              { role: 'Finance / SAP (L6 – Final)',user: 'finance_rao',        pass: 'Finance@1234',     type: 'finance',      desc: 'Generates SAP asset number', icon: '✅', color: 'var(--green-l)' },
-              { role: 'Admin',                     user: 'admin_gcars',        pass: 'Admin@1234',       type: 'admin',        desc: 'Reports & config access', icon: '⚙', color: 'var(--text-secondary)' },
-              { role: 'Super Admin',               user: 'superadmin',         pass: 'SuperAdmin@2026',  type: 'superadmin',   desc: 'Full system access', icon: '🔍', color: 'var(--primary)' },
-            ].map(c => (
-              <div key={c.user} style={{
-                background: 'var(--bg-card)', border: '1px solid var(--border)',
-                borderRadius: 'var(--r-lg)', padding: '18px 20px',
-                borderLeft: `3px solid ${c.color}`,
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 22 }}>{c.icon}</span>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>{c.role}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 2 }}>{c.desc}</div>
-                    </div>
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '80px 1fr', gap: '6px 10px', fontSize: 12 }}>
-                  <span style={{ color: 'var(--text-faint)', alignSelf: 'center' }}>Username</span>
-                  <code style={{ background: 'var(--glass-2)', padding: '3px 8px', borderRadius: 5, color: c.color, fontFamily: 'var(--mono)', fontSize: 12, fontWeight: 600 }}>{c.user}</code>
-                  <span style={{ color: 'var(--text-faint)', alignSelf: 'center' }}>Password</span>
-                  <code style={{ background: 'var(--glass-2)', padding: '3px 8px', borderRadius: 5, color: 'var(--text-secondary)', fontFamily: 'var(--mono)', fontSize: 12 }}>{c.pass}</code>
-                  <span style={{ color: 'var(--text-faint)', alignSelf: 'center' }}>Type</span>
-                  <span className="badge badge-amber" style={{ width: 'fit-content', fontSize: 10 }}>{c.type}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-
-          <div className="alert alert-warn" style={{ marginTop: 20 }}>
-            Run <code style={{ fontFamily: "var(--mono)", fontSize: 12, background: "rgba(255,255,255,0.08)", borderRadius: 4, padding: "1px 6px" }}>node seed_test_users.js</code> from the <strong>backend/</strong> folder to seed test users.
-          </div>
-        </div>
-      )}
 
       {/* ══ System Settings Tab ══ */}
       {tab === 'settings' && (

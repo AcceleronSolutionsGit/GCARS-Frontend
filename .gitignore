@@ -31,10 +31,16 @@ vite.config.js.timestamp*
 *.sln
 *.sw?
 
-# Environment Variables
+# Environment Variables & Secrets
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 !.env.example
+*.pem
+*.key
+*.cert
+*.crt
+*credential*
+*.secret
