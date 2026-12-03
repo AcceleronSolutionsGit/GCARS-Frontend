@@ -120,18 +120,35 @@ export default function NewRequest() {
 
   useEffect(() => {
     if (form.budget_type) {
+      const selectedBt = budgetTypes.find(bt => String(bt.id) === String(form.budget_type));
+      const derivedReqType = (String(form.budget_type) === '3' || selectedBt?.budget_type?.toUpperCase().includes('OPEX'))
+        ? 'OPEX'
+        : 'CAPEX';
+      if (form.request_type !== derivedReqType) {
+        setForm(f => ({ ...f, request_type: derivedReqType }));
+      }
+
+      if (String(form.budget_type) === '2') {
+        // CAPEX Non Budgeted does not require a pre-allocated budget row
+        setAllocations([]);
+        setForm(f => ({ ...f, budget_allocation_id: '' }));
+        return;
+      }
+
       api.get(`/masters/allocations?year=${new Date().getFullYear()}&budget_type=${form.budget_type}`).then(res => {
         const list = res.data.data || [];
         setAllocations(list);
-        // Automatically allocate based on user's SBU, Function, and Location
         if (list.length > 0) {
-          setForm(f => ({ ...f, budget_allocation_id: list[0].id }));
+          const exactType = form.asset_type ? list.find(a => String(a.asset_type) === String(form.asset_type)) : null;
+          const groupMatch = form.asset_group ? list.find(a => String(a.asset_group) === String(form.asset_group) && (!a.asset_type || String(a.asset_type) === String(form.asset_type))) : null;
+          const chosen = exactType || groupMatch || list[0];
+          setForm(f => ({ ...f, budget_allocation_id: chosen.id }));
         } else {
           setForm(f => ({ ...f, budget_allocation_id: '' }));
         }
       });
     }
-  }, [form.budget_type]);
+  }, [form.budget_type, form.asset_group, form.asset_type, budgetTypes]);
 
   // Real-time Budget Check
   const checkBudget = useCallback(async () => {
@@ -160,15 +177,32 @@ export default function NewRequest() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    let confirmedOverBudget = false;
     if (budgetStatus.isOver) {
       if (!window.confirm("The amount exceeds the available budget. This will mark the request as 'Non-Budgeted'. Proceed?")) return;
+      confirmedOverBudget = true;
     }
 
     setLoading(true);
     try {
       const formData = new FormData();
-      Object.keys(form).forEach(key => {
-        formData.append(key, form[key]);
+      const submissionForm = { ...form };
+
+      if (multiAsset && items.length > 0) {
+        submissionForm.asset_type = items[0].asset_type || form.asset_type;
+        submissionForm.asset_name = items.map(i => i.asset_name).filter(Boolean).join(', ') || form.asset_name;
+        submissionForm.asset_description = items.map(i => i.asset_description).filter(Boolean).join('; ') || form.asset_description;
+        submissionForm.manufacturer = items[0].manufacturer || form.manufacturer;
+        submissionForm.asset_quantity = items.reduce((sum, i) => sum + Number(i.asset_quantity || 1), 0);
+        submissionForm.amount_ext_gst = items.reduce((sum, i) => sum + Number(i.amount_ext_gst || 0), 0);
+      }
+
+      if (confirmedOverBudget) {
+        formData.append('allow_non_budgeted', '1');
+      }
+
+      Object.keys(submissionForm).forEach(key => {
+        formData.append(key, submissionForm[key] ?? '');
       });
 
       if (multiAsset) {
@@ -289,11 +323,11 @@ export default function NewRequest() {
               </>
             )}
 
-            {/* Allocation - automatically done, only show warning if missing */}
-            {form.budget_type && allocations.length === 0 && (
+            {/* Allocation - automatically done, only show info if missing on budgeted types */}
+            {form.budget_type && String(form.budget_type) !== '2' && allocations.length === 0 && (
               <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                <div style={{ fontSize: '12px', color: 'var(--coral)', marginTop: '8px', fontWeight: 600 }}>
-                  ⚠ No budget allocations found for your department/category.
+                <div style={{ fontSize: '12px', color: 'var(--primary)', marginTop: '8px', fontWeight: 600 }}>
+                  ℹ No pre-allocated budget bucket found for your department/category; request will still be submitted for approval.
                 </div>
               </div>
             )}

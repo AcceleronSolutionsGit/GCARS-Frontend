@@ -103,37 +103,33 @@ export default function BudgetMapping() {
     }, {});
   }, [paginatedAssetTypes, filteredMappings]);
 
+  const filteredAssets = useMemo(() => {
+    return [...assetTypes].filter(at => {
+      if (filterGroup !== 'All' && String(at.group_id ?? at.asset_group) !== String(filterGroup)) return false;
+      if (!search) return true;
+      const q = search.toLowerCase();
+      return (at.name || '').toLowerCase().includes(q) || (at.group_name || '').toLowerCase().includes(q);
+    });
+  }, [assetTypes, search, filterGroup]);
+
   const paginatedAssets = useMemo(() => {
     const start = (assetPage - 1) * perPage;
-    const list = [...assetTypes].filter(at => {
-        if (!search) return true;
-        const q = search.toLowerCase();
-        return (at.name || '').toLowerCase().includes(q) || (at.group_name || '').toLowerCase().includes(q);
-    });
-    return list.slice(start, start + perPage);
-  }, [assetTypes, search, assetPage]);
-
-  const totalAssetPages = Math.ceil([...assetTypes].filter(at => {
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return (at.name || '').toLowerCase().includes(q) || (at.group_name || '').toLowerCase().includes(q);
-  }).length / perPage);
+    return filteredAssets.slice(start, start + perPage);
+  }, [filteredAssets, assetPage]);
 
   const updateOwner = async (rule, newOwnerId) => {
+    if (!newOwnerId) return;
     try {
-      const payload = {
-        id: rule.id,
-        asset_group: rule.asset_group,
-        asset_type: rule.asset_type,
-        sbu: rule.sbu ? rule.sbu.split(',').map(s => s.trim()) : ['All'],
-        b_fun: rule.b_fun ? rule.b_fun.split(',').map(f => f.trim()) : ['All'],
-        owner_id: Number(newOwnerId)
-      };
-      await api.post('/superadmin/workflow-matrix', payload);
-      toast.success('Owner updated');
+      await api.put(`/superadmin/workflow-matrix/${rule.id}/owner`, {
+        old_owner_id: rule.owner_id,
+        new_owner_id: Number(newOwnerId)
+      });
+      toast.success('Budget owner updated');
       setEditingRow(null);
       loadData();
-    } catch { toast.error('Update failed'); }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Update failed');
+    }
   };
 
   const deleteMapping = async (id) => {
@@ -369,21 +365,21 @@ export default function BudgetMapping() {
                                   {rule.owner_name?.charAt(0)}
                                 </div>
                                 <div style={{ flex: 1 }}>
-                                  {editingRow === rule.id ? (
+                                  {editingRow === (rule.unique_id || rule.id) ? (
                                     <select 
                                       className="form-control"
                                       style={{ height: '36px', padding: '0 8px', fontSize: '13px' }}
                                       autoFocus
                                       value={rule.owner_id || ''}
                                       onChange={(e) => updateOwner(rule, e.target.value)}
-                                      onBlur={() => setEditingRow(null)}
                                     >
+                                      <option value="">Select Owner...</option>
                                       {owners.map(o => (
-                                        <option key={o.id} value={o.id}>{o.head} ({o.emp_name})</option>
+                                        <option key={o.id} value={o.id}>{o.head}{o.emp_name ? ` (${o.emp_name})` : ''}</option>
                                       ))}
                                     </select>
                                   ) : (
-                                    <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)' }}>{rule.owner_name}</div>
+                                    <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)' }}>{rule.owner_name || 'Unassigned'}</div>
                                   )}
                                   <div style={{ fontSize: '11px', color: 'var(--text-faint)', marginTop: '2px' }}>{rule.emp_name}</div>
                                 </div>
@@ -396,11 +392,11 @@ export default function BudgetMapping() {
                             </td>
                             <td style={{ textAlign: 'right' }}>
                               <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end' }}>
-                                {editingRow === rule.id ? (
+                                {editingRow === (rule.unique_id || rule.id) ? (
                                   <button className="btn btn-ghost btn-icon" onClick={() => setEditingRow(null)}><X size={14} /></button>
                                 ) : (
                                   <>
-                                    <button className="btn btn-ghost btn-icon" onClick={() => setEditingRow(rule.id)} title="Quick Edit Owner"><Zap size={14} /></button>
+                                    <button className="btn btn-ghost btn-icon" onClick={() => setEditingRow(rule.unique_id || rule.id)} title="Quick Edit Owner"><Zap size={14} /></button>
                                     <Link to={`/budget-mapping/edit/${rule.id}`} className="btn btn-ghost btn-icon" title="Full Edit"><Edit size={14} /></Link>
                                   </>
                                 )}
@@ -460,7 +456,7 @@ export default function BudgetMapping() {
               {/* Asset Pagination */}
               <Pagination
                 page={assetPage}
-                total={assetTypes.length}
+                total={filteredAssets.length}
                 limit={perPage}
                 onPageChange={setAssetPage}
                 itemName="assets"

@@ -207,6 +207,9 @@ export default function Layout({ children }) {
               <div className="nav-group-label">Financial & Admin</div>
               {ADMIN_ITEMS.filter(item => {
                 if (isSuperAdmin()) return true;
+                if (isCFO()) {
+                  return item.to === '/budget-allocation' || item.to === '/quarterly-budgets' || item.to === '/budget-mapping';
+                }
                 return item.to === '/budget-allocation' || item.to === '/quarterly-budgets';
               }).map(item => (
                 <NavLink
@@ -221,7 +224,7 @@ export default function Layout({ children }) {
                 </NavLink>
               ))}
 
-              {isSuperAdmin() && (
+              {(isSuperAdmin() || isCFO()) && (
                 <div className={`nav-dropdown ${mastersOpen ? 'open' : ''}`}>
                   <button 
                     className="nav-link dropdown-toggle" 
@@ -236,7 +239,7 @@ export default function Layout({ children }) {
                   </button>
                   {mastersOpen && !collapsed && (
                     <div className="dropdown-menu">
-                      {MASTER_SUB_ITEMS.map(sub => (
+                      {MASTER_SUB_ITEMS.filter(sub => isSuperAdmin() || sub.to === '/masters/asset-groups' || sub.to === '/masters/asset-types').map(sub => (
                         <NavLink 
                           key={sub.to} to={sub.to} 
                           className={({ isActive }) => `dropdown-item${isActive ? ' active' : ''}`}

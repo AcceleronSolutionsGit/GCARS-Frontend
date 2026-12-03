@@ -40,7 +40,8 @@ const MASTER_CONFIG = {
     title: 'Asset Groups',
     endpoint: '/superadmin/asset-groups',
     fields: [
-      { key: 'name', label: 'Group Name', type: 'text', required: true }
+      { key: 'name', label: 'Group Name', type: 'text', required: true },
+      { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Inactive'] }
     ]
   },
   'asset-types': {
@@ -48,7 +49,9 @@ const MASTER_CONFIG = {
     endpoint: '/superadmin/asset-types',
     fields: [
       { key: 'asset_group', label: 'Asset Group', type: 'api-select', endpoint: '/superadmin/asset-groups', required: true },
-      { key: 'asset_name', label: 'Asset Type Name', type: 'text', required: true }
+      { key: 'asset_name', label: 'Asset Type Name', type: 'text', required: true },
+      { key: 'sap_asset_class', label: 'SAP Asset Class (Optional)', type: 'text', placeholder: 'e.g. 1000' },
+      { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Inactive'] }
     ]
   },
   'broad-functions': {

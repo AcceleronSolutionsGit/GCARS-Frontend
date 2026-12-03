@@ -160,6 +160,7 @@ export function AuthProvider({ children }) {
 
   const SA_ROLES = ['superadmin', 'super_admin'];
   const ADMIN_ROLES = ['admin', 'superadmin', 'super_admin'];
+  const FINANCE_ROLES = ['cfo', 'finance', 'finance_admin', 'finance_user', 'accountant'];
 
   /** @returns {boolean} True if the user is a superadmin */
   const isSuperAdmin = () =>
@@ -170,8 +171,13 @@ export function AuthProvider({ children }) {
     ADMIN_ROLES.includes(user?.user_type) ||
     user?.roles?.some(r => ADMIN_ROLES.includes(r));
 
-  /** @returns {boolean} True if the user is a CFO, admin, or superadmin */
-  const isCFO = () => isAdmin() || user?.roles?.includes('cfo');
+  /** @returns {boolean} True if the user holds a Finance / CFO / Accountant role */
+  const isFinance = () =>
+    FINANCE_ROLES.includes(user?.user_type) ||
+    user?.roles?.some(r => FINANCE_ROLES.includes(r));
+
+  /** @returns {boolean} True if the user is Finance, CFO, admin, or superadmin */
+  const isCFO = () => isAdmin() || isFinance();
 
   /** @returns {boolean} True if the user is a budget owner or superadmin */
   const isBudgetOwner = () =>
@@ -185,7 +191,7 @@ export function AuthProvider({ children }) {
       value={{
         user, ready, loading,
         login, logout, setNavigate,
-        isSuperAdmin, isAdmin, isCFO, isBudgetOwner,
+        isSuperAdmin, isAdmin, isCFO, isFinance, isBudgetOwner,
       }}
     >
       {children}

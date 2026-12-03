@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -52,6 +52,18 @@ function CFORoute({ children }) {
   return children;
 }
 
+function MasterRoute({ children }) {
+  const { type } = useParams();
+  const { user, ready, isSuperAdmin, isCFO } = useAuth();
+  if (!ready) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  const financeAllowedMasters = ['asset-types', 'asset-groups'];
+  if (isSuperAdmin() || (isCFO() && financeAllowedMasters.includes(type))) {
+    return children;
+  }
+  return <Navigate to="/dashboard" replace />;
+}
+
 function AppRoutes() {
   const { user, ready } = useAuth();
   if (!ready) return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}><div className="spinner" /></div>;
@@ -71,14 +83,14 @@ function AppRoutes() {
       <Route path="/superadmin"   element={<SuperAdminRoute><Layout><SuperAdmin /></Layout></SuperAdminRoute>} />
       <Route path="/budget-owners" element={<SuperAdminRoute><Layout><BudgetOwners /></Layout></SuperAdminRoute>} />
       <Route path="/roles-permissions" element={<SuperAdminRoute><Layout><RolesPermissions /></Layout></SuperAdminRoute>} />
-      <Route path="/budget-mapping"   element={<SuperAdminRoute><Layout><BudgetMapping /></Layout></SuperAdminRoute>} />
-      <Route path="/budget-mapping/new"   element={<SuperAdminRoute><Layout><MappingForm /></Layout></SuperAdminRoute>} />
-      <Route path="/budget-mapping/edit/:id" element={<SuperAdminRoute><Layout><MappingForm /></Layout></SuperAdminRoute>} />
+      <Route path="/budget-mapping"   element={<CFORoute><Layout><BudgetMapping /></Layout></CFORoute>} />
+      <Route path="/budget-mapping/new"   element={<CFORoute><Layout><MappingForm /></Layout></CFORoute>} />
+      <Route path="/budget-mapping/edit/:id" element={<CFORoute><Layout><MappingForm /></Layout></CFORoute>} />
       <Route path="/budget-allocation" element={<CFORoute><Layout><BudgetAllocation /></Layout></CFORoute>} />
       <Route path="/quarterly-budgets" element={<CFORoute><Layout><QuarterlyBudgets /></Layout></CFORoute>} />
-      <Route path="/masters/:type" element={<SuperAdminRoute><Layout><Masters /></Layout></SuperAdminRoute>} />
-      <Route path="/masters/:type/new" element={<SuperAdminRoute><Layout><MasterForm /></Layout></SuperAdminRoute>} />
-      <Route path="/masters/:type/edit/:id" element={<SuperAdminRoute><Layout><MasterForm /></Layout></SuperAdminRoute>} />
+      <Route path="/masters/:type" element={<MasterRoute><Layout><Masters /></Layout></MasterRoute>} />
+      <Route path="/masters/:type/new" element={<MasterRoute><Layout><MasterForm /></Layout></MasterRoute>} />
+      <Route path="/masters/:type/edit/:id" element={<MasterRoute><Layout><MasterForm /></Layout></MasterRoute>} />
       <Route path="/"  element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
       <Route path="*"  element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
     </Routes>

@@ -177,15 +177,32 @@ export default function NewBulkRequest() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    let confirmedOverBudget = false;
     if (budgetStatus.isOver) {
       if (!window.confirm("The amount exceeds the available budget. This will mark the request as 'Non-Budgeted'. Proceed?")) return;
+      confirmedOverBudget = true;
     }
 
     setLoading(true);
     try {
       const formData = new FormData();
-      Object.keys(form).forEach(key => {
-        formData.append(key, form[key]);
+      const submissionForm = { ...form };
+
+      if (multiAsset && items.length > 0) {
+        submissionForm.asset_type = items[0].asset_type || form.asset_type;
+        submissionForm.asset_name = items.map(i => i.asset_name).filter(Boolean).join(', ') || form.asset_name;
+        submissionForm.asset_description = items.map(i => i.asset_description).filter(Boolean).join('; ') || form.asset_description;
+        submissionForm.manufacturer = items[0].manufacturer || form.manufacturer;
+        submissionForm.asset_quantity = items.reduce((sum, i) => sum + Number(i.asset_quantity || 1), 0);
+        submissionForm.amount_ext_gst = items.reduce((sum, i) => sum + Number(i.amount_ext_gst || 0), 0);
+      }
+
+      if (confirmedOverBudget) {
+        formData.append('allow_non_budgeted', '1');
+      }
+
+      Object.keys(submissionForm).forEach(key => {
+        formData.append(key, submissionForm[key] ?? '');
       });
 
       if (multiAsset) {

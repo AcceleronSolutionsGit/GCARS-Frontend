@@ -99,7 +99,7 @@ export default function RequestDetail() {
        api.get('/masters/budget-types').then(res => {
           if (res.data.success) {
             setBudgetTypes(res.data.data);
-            setNewAllocation(request.budget_type_id?.toString() || '');
+            setNewAllocation((request.budget_type ?? request.budget_type_id ?? '').toString());
           }
        }).catch(()=>{});
        if (request.asset_type) {

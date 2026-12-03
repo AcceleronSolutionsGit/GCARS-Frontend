@@ -4,28 +4,91 @@ import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { TableSkeleton } from '../components/common/Skeleton';
 import { SearchableSelect } from '../components/common/SearchableSelect';
-import { 
-  Wallet, 
-  Building2, 
-  Activity, 
-  Search, 
-  Plus, 
-  Edit, 
-  Trash2, 
-  X, 
-  IndianRupee, 
-  CheckCircle2,
+import {
+  Wallet,
+  Activity,
+  Search,
+  Plus,
+  Edit,
+  Trash2,
+  X,
   ShieldCheck,
   BarChart3,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Upload,
+  Download,
+  FileSpreadsheet
 } from 'lucide-react';
+
+// RFC-4180 aware single-line CSV/TSV splitter
+function splitCsvLine(line, delimiter = ',') {
+  const result = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+const HEADER_ALIASES = {
+  sbu: 'sbu',
+  sbu_name: 'sbu',
+  sbu_id: 'sbu',
+  broad_function: 'broad_function',
+  b_func: 'broad_function',
+  function: 'broad_function',
+  department: 'broad_function',
+  bfun_id: 'broad_function',
+  location: 'location',
+  loc: 'location',
+  loc_code: 'location',
+  loc_id: 'location',
+  asset_group: 'asset_group',
+  category: 'asset_group',
+  group: 'asset_group',
+  asset_type: 'asset_type',
+  asset: 'asset_type',
+  budget_type: 'budget_type',
+  type: 'budget_type',
+  year: 'year',
+  fiscal_year: 'year',
+  budgeted_amount: 'budgeted_amount',
+  amount: 'budgeted_amount',
+  allocated_amount: 'budgeted_amount',
+  budget: 'budgeted_amount',
+  description: 'description',
+  remarks: 'description',
+  remark: 'description'
+};
 
 export default function BudgetAllocation() {
   const { isBudgetOwner } = useAuth();
   const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [modal, setModal] = useState(null); // { mode: 'add' | 'edit', data: {} }
+  const [modal, setModal] = useState(null); // { mode: 'add' | 'edit', id?: number }
+  const [bulkModal, setBulkModal] = useState(false);
+  const [csvText, setCsvText] = useState('');
+  const [csvRows, setCsvRows] = useState([]);
+  const [csvError, setCsvError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadResult, setUploadResult] = useState(null);
+
   const [yearFilter, setYearFilter] = useState(new Date().getFullYear());
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -35,14 +98,12 @@ export default function BudgetAllocation() {
   const [total, setTotal] = useState(0);
   const limit = 20;
 
-  // Reset page and debounce search
   useEffect(() => { setPage(1); }, [yearFilter, searchTerm, groupFilter, typeFilter]);
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchTerm), 500);
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 400);
     return () => clearTimeout(t);
   }, [searchTerm]);
-  
-  // IT Review Setting (Budget Owner Control)
+
   const [sysSettings, setSysSettings] = useState({});
   const [settingLoading, setSettingLoading] = useState(false);
 
@@ -91,10 +152,10 @@ export default function BudgetAllocation() {
   const fetchAllocations = useCallback(async () => {
     setLoading(true);
     try {
-      const p = new URLSearchParams({ 
-        year: yearFilter, 
-        page, 
-        limit, 
+      const p = new URLSearchParams({
+        year: yearFilter,
+        page,
+        limit,
         search: debouncedSearch.trim(),
         asset_group: groupFilter,
         budget_type: typeFilter
@@ -104,10 +165,10 @@ export default function BudgetAllocation() {
         setAllocations(data.data);
         setTotal(data.total || 0);
       }
-    } catch { 
-      toast.error('Failed to sync allocations'); 
-    } finally { 
-      setLoading(false); 
+    } catch {
+      toast.error('Failed to sync allocations');
+    } finally {
+      setLoading(false);
     }
   }, [yearFilter, page, debouncedSearch, groupFilter, typeFilter]);
 
@@ -131,23 +192,25 @@ export default function BudgetAllocation() {
         if (sbuRes.data.success) setSbus(sbuRes.data.data);
         if (funRes.data.success) setFunctions(funRes.data.data);
         if (locRes.data.success) setLocations(locRes.data.data);
-      } catch { 
-        toast.error('Master data failed to load'); 
+      } catch {
+        toast.error('Master data failed to load');
       }
     };
     loadMasters();
+  }, []);
+
+  useEffect(() => {
     fetchAllocations();
     loadSettings();
   }, [fetchAllocations, loadSettings]);
 
-  // We now use allocations directly from state (filtered by backend)
   const stats = useMemo(() => {
-    const total = allocations.reduce((s, a) => s + Number(a.budgeted_amount || 0), 0);
+    const totalAmt = allocations.reduce((s, a) => s + Number(a.budgeted_amount || 0), 0);
     const consumed = allocations.reduce((s, a) => s + Number(a.budget_amount_consumed || 0), 0);
     const committed = allocations.reduce((s, a) => s + Number(a.committed_amount || 0), 0);
-    const remaining = total - consumed - committed;
-    const utilization = total > 0 ? ((consumed + committed) / total) * 100 : 0;
-    return { total, consumed, committed, remaining, utilization };
+    const remaining = totalAmt - consumed - committed;
+    const utilization = totalAmt > 0 ? ((consumed + committed) / totalAmt) * 100 : 0;
+    return { total: totalAmt, consumed, committed, remaining, utilization };
   }, [allocations]);
 
   const openModal = (mode, data = null) => {
@@ -200,6 +263,163 @@ export default function BudgetAllocation() {
     } catch { toast.error('Delete failed'); }
   };
 
+  // ── Bulk CSV Upload Helpers ───────────────────────────────
+  const openBulkModal = () => {
+    setCsvText('');
+    setCsvRows([]);
+    setCsvError('');
+    setUploadResult(null);
+    setBulkModal(true);
+  };
+
+  const downloadTemplateCSV = () => {
+    const sampleSbu = sbus[0]?.sbu_name || 'Mining';
+    const sampleFun = functions[0]?.b_func || 'IT';
+    const sampleLoc = locations[0]?.location || 'Kolkata';
+    const sampleAt  = assetTypes[0]?.asset_name || '';
+
+    const headers = ['sbu', 'broad_function', 'location', 'asset_group', 'asset_type', 'budget_type', 'year', 'budgeted_amount', 'description'];
+    const example1 = [sampleSbu, sampleFun, sampleLoc, 'IT', sampleAt, 'CAPEX Budgeted', String(yearFilter), '2500000', 'Annual IT CAPEX Allocation'];
+    const example2 = ['ALL', sampleFun, sampleLoc, 'Non IT', '', 'OPEX', String(yearFilter), '1000000', 'Operational Expense Pool'];
+
+    const csvContent = '\uFEFF' + [
+      headers.join(','),
+      example1.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','),
+      example2.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
+    ].join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `GCARS_Budget_Upload_Template_${yearFilter}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportAllocationsCSV = async () => {
+    try {
+      const p = new URLSearchParams({
+        year: yearFilter,
+        page: 1,
+        limit: 5000,
+        search: debouncedSearch.trim(),
+        asset_group: groupFilter,
+        budget_type: typeFilter
+      }).toString();
+      const { data } = await api.get(`/superadmin/allocations?${p}`);
+      const list = data.data || [];
+      if (!list.length) {
+        toast.error('No allocations available to export');
+        return;
+      }
+      const headers = ['ID', 'Budget Entity', 'Asset Group', 'Asset Type', 'Budget Type', 'Year', 'Allocated Amount', 'Committed Amount', 'Consumed Amount', 'Status', 'Description'];
+      const rows = list.map(a => [
+        a.id,
+        a.entity_name || 'Global',
+        a.asset_group_name || '',
+        a.asset_type_name || 'All Types',
+        a.budget_type_name || '',
+        a.year || yearFilter,
+        a.budgeted_amount || 0,
+        a.committed_amount || 0,
+        a.budget_amount_consumed || 0,
+        a.status || 'Active',
+        a.description || ''
+      ]);
+      const csv = '\uFEFF' + [
+        headers.map(h => `"${h}"`).join(','),
+        ...rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+      ].join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `GCARS_Budget_Allocations_${yearFilter}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${list.length} budget allocations!`);
+    } catch {
+      toast.error('Export failed');
+    }
+  };
+
+  const parseBulkText = (rawText) => {
+    setCsvError('');
+    setUploadResult(null);
+    const lines = rawText.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+    if (lines.length < 2) {
+      setCsvRows([]);
+      if (lines.length === 1) setCsvError('Please include a header row and at least one budget data row.');
+      return;
+    }
+
+    const delimiter = lines[0].includes('\t') && !lines[0].includes(',') ? '\t' : ',';
+    const rawHeaders = splitCsvLine(lines[0], delimiter).map(h =>
+      h.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+    );
+    const mappedHeaders = rawHeaders.map(h => HEADER_ALIASES[h] || h);
+
+    if (!mappedHeaders.includes('budgeted_amount')) {
+      setCsvRows([]);
+      setCsvError('Missing "budgeted_amount" (or "amount") column in CSV header.');
+      return;
+    }
+
+    const parsed = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = splitCsvLine(lines[i], delimiter);
+      if (cols.every(c => !c)) continue;
+      const obj = {};
+      mappedHeaders.forEach((key, idx) => {
+        obj[key] = cols[idx] ?? '';
+      });
+      if (!obj.year) obj.year = String(yearFilter);
+      if (!obj.budget_type) obj.budget_type = 'CAPEX Budgeted';
+      if (!obj.asset_group) obj.asset_group = 'IT';
+      parsed.push(obj);
+    }
+
+    setCsvRows(parsed);
+    if (!parsed.length) setCsvError('No valid budget rows found in file.');
+  };
+
+  const handleFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const content = String(ev.target?.result || '');
+      setCsvText(content);
+      parseBulkText(content);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleBulkSubmit = async () => {
+    if (!csvRows.length) return;
+    setUploading(true);
+    try {
+      const { data } = await api.post('/superadmin/allocations/bulk-upload', {
+        allocations: csvRows,
+        defaultYear: yearFilter
+      });
+      if (data.success) {
+        setUploadResult(data);
+        toast.success(data.message || 'Budgets uploaded successfully');
+        fetchAllocations();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Bulk upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const years = useMemo(() => {
     const current = new Date().getFullYear();
     return [current - 1, current, current + 1, current + 2];
@@ -212,13 +432,19 @@ export default function BudgetAllocation() {
           <div className="kicker">Financial Planning & Control</div>
           <h1 className="page-title">Budget Allocation</h1>
           <p className="page-subtitle">
-             CFO Dashboard for distributing annual capital across departments and asset categories
+            Finance & CFO Console for allocating and bulk-uploading annual CAPEX / OPEX budgets
           </p>
         </div>
-        <div className="page-actions">
-           <button className="btn btn-primary btn-lg" onClick={() => openModal('add')} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Plus size={20} /> New Allocation
-           </button>
+        <div className="page-actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button className="btn btn-ghost" onClick={exportAllocationsCSV} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Download size={18} /> Export CSV
+          </button>
+          <button className="btn btn-ghost" onClick={openBulkModal} style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid var(--primary)', color: 'var(--primary)' }}>
+            <Upload size={18} /> Bulk Upload CSV
+          </button>
+          <button className="btn btn-primary btn-lg" onClick={() => openModal('add')} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Plus size={20} /> New Allocation
+          </button>
         </div>
       </div>
 
@@ -238,18 +464,18 @@ export default function BudgetAllocation() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             {settingLoading ? (
-               <div style={{ width: '40px', height: '20px', background: 'var(--bg-3)', borderRadius: '10px', animation: 'pulse 1.5s infinite' }} />
+              <div style={{ width: '40px', height: '20px', background: 'var(--bg-3)', borderRadius: '10px', animation: 'pulse 1.5s infinite' }} />
             ) : (
               <label className="toggle-switch" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', gap: '10px' }}>
                 <span style={{ fontSize: '13px', fontWeight: 700, color: sysSettings.it_review_enabled ? 'var(--primary)' : 'var(--text-faint)' }}>
                   {sysSettings.it_review_enabled ? 'ENABLED' : 'DISABLED'}
                 </span>
-                <div 
+                <div
                   style={{ width: '44px', height: '22px', background: sysSettings.it_review_enabled ? 'var(--primary)' : 'var(--bg-3)', borderRadius: '20px', position: 'relative', cursor: 'pointer', transition: '0.3s' }}
                   onClick={() => saveSetting('it_review_enabled', !sysSettings.it_review_enabled)}
                 >
-                  <div style={{ 
-                    position: 'absolute', width: '16px', height: '16px', background: 'white', borderRadius: '50%', top: '3px', 
+                  <div style={{
+                    position: 'absolute', width: '16px', height: '16px', background: 'white', borderRadius: '50%', top: '3px',
                     left: sysSettings.it_review_enabled ? '25px' : '3px', transition: '0.3s',
                     boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
                   }} />
@@ -265,7 +491,7 @@ export default function BudgetAllocation() {
         <div className="stat-card blue">
           <div className="stat-icon blue"><Wallet size={22} /></div>
           <div className="stat-value">₹{stats.total.toLocaleString('en-IN')}</div>
-          <div className="stat-label">Total Allocated ({yearFilter})</div>
+          <div className="stat-label">Page Allocated ({yearFilter})</div>
         </div>
         <div className="stat-card amber">
           <div className="stat-icon amber"><Activity size={22} /></div>
@@ -293,8 +519,8 @@ export default function BudgetAllocation() {
       <div className="card" style={{ marginBottom: '24px', padding: '16px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Fiscal Year</div>
-          <select 
-            style={{ width: '120px', fontWeight: 600 }} 
+          <select
+            style={{ width: '120px', fontWeight: 600 }}
             className="form-control"
             value={yearFilter}
             onChange={e => setYearFilter(e.target.value)}
@@ -305,22 +531,21 @@ export default function BudgetAllocation() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Category</div>
-          <select 
-            style={{ width: '130px', fontWeight: 600 }} 
+          <select
+            style={{ width: '130px', fontWeight: 600 }}
             className="form-control"
             value={groupFilter}
             onChange={e => setGroupFilter(e.target.value)}
           >
             <option value="">All Categories</option>
-            <option value="1">IT</option>
-            <option value="2">Non IT</option>
+            {assetGroups.map(ag => <option key={ag.id} value={ag.id}>{ag.name}</option>)}
           </select>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Type</div>
-          <select 
-            style={{ width: '130px', fontWeight: 600 }} 
+          <select
+            style={{ width: '160px', fontWeight: 600 }}
             className="form-control"
             value={typeFilter}
             onChange={e => setTypeFilter(e.target.value)}
@@ -330,29 +555,29 @@ export default function BudgetAllocation() {
           </select>
         </div>
 
-        <div className="search-wrap" style={{ maxWidth: '200px' }}>
-          <input 
-            type="text" 
-            className="search-input" 
-            placeholder="Search entity, asset or remark..." 
+        <div className="search-wrap" style={{ maxWidth: '220px' }}>
+          <input
+            type="text"
+            className="search-input"
+            placeholder="Search entity, asset or remark..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
           />
         </div>
 
         <div style={{ flex: 1 }} />
-        
+
         <button className="btn btn-ghost btn-sm" onClick={() => { setSearchTerm(''); setGroupFilter(''); setTypeFilter(''); setPage(1); }}>
           Reset
         </button>
 
         <div className="badge badge-muted">
-           {total} Total Records
+          {total} Total Records
         </div>
       </div>
 
       {loading ? (
-        <TableSkeleton rows={8} cols={7} />
+        <TableSkeleton rows={8} cols={8} />
       ) : (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="table-wrap horizontal-scroll">
@@ -370,60 +595,66 @@ export default function BudgetAllocation() {
                 </tr>
               </thead>
               <tbody>
-                {allocations.map(a => (
-                  <tr key={a.id}>
-                    <td>
-                      <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text-primary)' }}>{a.entity_name || 'Global'}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-faint)', marginTop: '2px' }}>ID: ALLOC-{a.id.toString().padStart(4, '0')}</div>
-                    </td>
-                    <td>
-                      <div style={{ fontSize: '12.5px', fontWeight: 600 }}>{a.asset_group_name || 'All Groups'}</div>
-                      {a.asset_type_name && (
-                        <div style={{ fontSize: '11px', color: 'var(--primary-l)', marginTop: '1px' }}>↳ {a.asset_type_name}</div>
-                      )}
-                    </td>
-                    <td>
-                        <span className={`badge ${a.budget_type_name === 'CAPEX' ? 'badge-amber' : 'badge-teal'}`}>
+                {allocations.map(a => {
+                  const allocAmt = Number(a.budgeted_amount || 0);
+                  const utilPct = allocAmt > 0
+                    ? (((Number(a.budget_amount_consumed || 0) + Number(a.committed_amount || 0)) / allocAmt) * 100).toFixed(1)
+                    : '0.0';
+                  return (
+                    <tr key={a.id}>
+                      <td>
+                        <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text-primary)' }}>{a.entity_name || 'Global'}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-faint)', marginTop: '2px' }}>ID: ALLOC-{a.id.toString().padStart(4, '0')}</div>
+                      </td>
+                      <td>
+                        <div style={{ fontSize: '12.5px', fontWeight: 600 }}>{a.asset_group_name || 'All Groups'}</div>
+                        {a.asset_type_name && (
+                          <div style={{ fontSize: '11px', color: 'var(--primary-l)', marginTop: '1px' }}>↳ {a.asset_type_name}</div>
+                        )}
+                      </td>
+                      <td>
+                        <span className={`badge ${(a.budget_type_name || '').includes('CAPEX') ? 'badge-amber' : 'badge-teal'}`}>
                           {a.budget_type_name}
                         </span>
-                    </td>
-                    <td style={{ textAlign: 'right', fontWeight: 800, color: 'var(--text-primary)', fontSize: '14px' }}>
-                      ₹{Number(a.budgeted_amount).toLocaleString('en-IN')}
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                       <div style={{ fontSize: '12px', fontWeight: 600, color: Number(a.committed_amount) > 0 ? 'var(--text-secondary)' : 'var(--text-faint)' }}>
-                         ₹{Number(a.committed_amount || 0).toLocaleString('en-IN')}
-                       </div>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                       <div style={{ fontSize: '12px', fontWeight: 600, color: Number(a.budget_amount_consumed) > Number(a.budgeted_amount) ? 'var(--coral)' : 'inherit' }}>
-                         ₹{Number(a.budget_amount_consumed).toLocaleString('en-IN')}
-                       </div>
-                       <div style={{ fontSize: '10px', color: 'var(--text-faint)', marginTop: '2px' }}>
-                         {(((Number(a.budget_amount_consumed) + Number(a.committed_amount || 0)) / a.budgeted_amount) * 100).toFixed(1)}% utilized
-                       </div>
-                    </td>
-                    <td style={{ textAlign: 'center' }}>
-                      <span className={`badge ${a.status === 'Active' ? 'badge-success' : 'badge-muted'}`} style={{ fontSize: '10px' }}>
-                        {a.status}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end' }}>
-                        <button className="btn btn-ghost btn-icon" onClick={() => openModal('edit', a)} title="Edit"><Edit size={14} /></button>
-                        <button className="btn btn-ghost btn-icon" style={{ color: 'var(--coral)' }} onClick={() => handleDelete(a.id)} title="Delete"><Trash2 size={14} /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 800, color: 'var(--text-primary)', fontSize: '14px' }}>
+                        ₹{allocAmt.toLocaleString('en-IN')}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 600, color: Number(a.committed_amount) > 0 ? 'var(--text-secondary)' : 'var(--text-faint)' }}>
+                          ₹{Number(a.committed_amount || 0).toLocaleString('en-IN')}
+                        </div>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 600, color: Number(a.budget_amount_consumed) > allocAmt ? 'var(--coral)' : 'inherit' }}>
+                          ₹{Number(a.budget_amount_consumed || 0).toLocaleString('en-IN')}
+                        </div>
+                        <div style={{ fontSize: '10px', color: 'var(--text-faint)', marginTop: '2px' }}>
+                          {utilPct}% utilized
+                        </div>
+                      </td>
+                      <td style={{ textAlign: 'center' }}>
+                        <span className={`badge ${a.status === 'Active' ? 'badge-success' : 'badge-muted'}`} style={{ fontSize: '10px' }}>
+                          {a.status}
+                        </span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end' }}>
+                          <button className="btn btn-ghost btn-icon" onClick={() => openModal('edit', a)} title="Edit"><Edit size={14} /></button>
+                          <button className="btn btn-ghost btn-icon" style={{ color: 'var(--coral)' }} onClick={() => handleDelete(a.id)} title="Delete"><Trash2 size={14} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
                 {allocations.length === 0 && (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: 'center', padding: '80px', color: 'var(--text-faint)' }}>
-                       <div style={{ fontSize: '40px', marginBottom: '16px', display: 'flex', justifyContent: 'center', opacity: 0.2 }}>
-                         <Search size={48} />
-                       </div>
-                       <div style={{ fontSize: '15px', fontWeight: 600 }}>No allocations found</div>
-                       <div style={{ fontSize: '13px' }}>Try adjusting your filters or year choice</div>
+                    <td colSpan={8} style={{ textAlign: 'center', padding: '80px', color: 'var(--text-faint)' }}>
+                      <div style={{ fontSize: '40px', marginBottom: '16px', display: 'flex', justifyContent: 'center', opacity: 0.2 }}>
+                        <Search size={48} />
+                      </div>
+                      <div style={{ fontSize: '15px', fontWeight: 600 }}>No allocations found</div>
+                      <div style={{ fontSize: '13px' }}>Try adjusting your filters, changing fiscal year, or uploading a budget CSV</div>
                     </td>
                   </tr>
                 )}
@@ -437,11 +668,11 @@ export default function BudgetAllocation() {
       {!loading && total > limit && (
         <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 8px' }}>
           <span style={{ fontSize: '13px', color: 'var(--text-faint)' }}>
-            Showing {((page-1)*limit)+1} to {Math.min(page*limit, total)} of {total}
+            Showing {((page - 1) * limit) + 1} to {Math.min(page * limit, total)} of {total}
           </span>
           <div className="pagination">
-            <button className="page-btn" onClick={() => setPage(p => Math.max(1, p-1))} disabled={page === 1}><ChevronLeft size={16} /></button>
-            {Array.from({ length: Math.ceil(total / limit) }, (_, i) => i + 1).map(p => (
+            <button className="page-btn" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}><ChevronLeft size={16} /></button>
+            {Array.from({ length: Math.min(10, Math.ceil(total / limit)) }, (_, i) => i + 1).map(p => (
               <button key={p} className={`page-btn ${p === page ? 'active' : ''}`} onClick={() => setPage(p)}>{p}</button>
             ))}
             <button className="page-btn" onClick={() => setPage(p => p + 1)} disabled={page >= Math.ceil(total / limit)}><ChevronRight size={16} /></button>
@@ -449,7 +680,7 @@ export default function BudgetAllocation() {
         </div>
       )}
 
-      {/* Allocation Modal */}
+      {/* Single Add/Edit Allocation Modal */}
       {modal && (
         <div className="modal-overlay" onClick={() => setModal(null)}>
           <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px' }}>
@@ -460,43 +691,42 @@ export default function BudgetAllocation() {
               </div>
               <button className="btn btn-ghost btn-icon" onClick={() => setModal(null)}><X size={20} /></button>
             </div>
-            
+
             <form onSubmit={handleSubmit}>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                
                 {modal.mode === 'add' ? (
                   <>
                     <div className="form-group">
                       <label className="form-label">SBU</label>
-                      <SearchableSelect 
-                         value={form.sbu_id}
-                         onChange={val => setForm({...form, sbu_id: val})}
-                         required
-                         placeholder="Select SBU..."
-                         options={sbus.map(s => ({ value: s.id, label: s.sbu_name }))}
+                      <SearchableSelect
+                        value={form.sbu_id}
+                        onChange={val => setForm({ ...form, sbu_id: val })}
+                        required
+                        placeholder="Select SBU..."
+                        options={sbus.map(s => ({ value: s.id, label: s.sbu_name }))}
                       />
                     </div>
 
                     <div className="form-row">
                       <div className="form-group">
                         <label className="form-label">Broad Function</label>
-                        <SearchableSelect 
-                           value={form.bfun_id}
-                           onChange={val => setForm({...form, bfun_id: val})}
-                           required
-                           placeholder="Select Function..."
-                           options={functions.map(f => ({ value: f.id, label: f.b_func }))}
+                        <SearchableSelect
+                          value={form.bfun_id}
+                          onChange={val => setForm({ ...form, bfun_id: val })}
+                          required
+                          placeholder="Select Function..."
+                          options={functions.map(f => ({ value: f.id, label: f.b_func }))}
                         />
                       </div>
 
                       <div className="form-group">
                         <label className="form-label">Location</label>
-                        <SearchableSelect 
-                           value={form.loc_id}
-                           onChange={val => setForm({...form, loc_id: val})}
-                           required
-                           placeholder="Select Location..."
-                           options={locations.map(l => ({ value: l.id, label: l.location }))}
+                        <SearchableSelect
+                          value={form.loc_id}
+                          onChange={val => setForm({ ...form, loc_id: val })}
+                          required
+                          placeholder="Select Location..."
+                          options={locations.map(l => ({ value: l.id, label: l.location }))}
                         />
                       </div>
                     </div>
@@ -504,62 +734,64 @@ export default function BudgetAllocation() {
                 ) : (
                   <div className="form-group">
                     <label className="form-label">Budget Entity</label>
-                    <input className="form-control" value={form.entity_name} disabled />
+                    <input className="form-control" value={form.entity_name || ''} disabled />
                   </div>
                 )}
 
                 <div className="form-row">
-                    <div className="form-group">
-                      <label className="form-label">Asset Group</label>
-                      <select 
-                          className="form-control"
-                          value={form.asset_group}
-                          onChange={e => setForm({...form, asset_group: e.target.value, asset_type: ''})}
-                          disabled={modal.mode === 'edit'}
-                          required
-                      >
-                          <option value="">Select Group...</option>
-                          {assetGroups.map(ag => <option key={ag.id} value={ag.id}>{ag.name}</option>)}
-                      </select>
-                    </div>
+                  <div className="form-group">
+                    <label className="form-label">Asset Group</label>
+                    <select
+                      className="form-control"
+                      value={form.asset_group}
+                      onChange={e => setForm({ ...form, asset_group: e.target.value, asset_type: '' })}
+                      disabled={modal.mode === 'edit'}
+                      required
+                    >
+                      <option value="">Select Group...</option>
+                      {assetGroups.map(ag => <option key={ag.id} value={ag.id}>{ag.name}</option>)}
+                    </select>
+                  </div>
 
-                    <div className="form-group">
-                      <label className="form-label">Budget Type</label>
-                      <select 
-                          className="form-control"
-                          value={form.budget_type}
-                          onChange={e => setForm({...form, budget_type: e.target.value})}
-                          disabled={modal.mode === 'edit'}
-                          required
-                      >
-                          <option value="">Select Type...</option>
-                          {budgetTypes.map(bt => <option key={bt.id} value={bt.id}>{bt.budget_type}</option>)}
-                      </select>
-                    </div>
+                  <div className="form-group">
+                    <label className="form-label">Budget Type</label>
+                    <select
+                      className="form-control"
+                      value={form.budget_type}
+                      onChange={e => setForm({ ...form, budget_type: e.target.value })}
+                      disabled={modal.mode === 'edit'}
+                      required
+                    >
+                      <option value="">Select Type...</option>
+                      {budgetTypes.map(bt => <option key={bt.id} value={bt.id}>{bt.budget_type}</option>)}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="form-group">
                   <label className="form-label">Specific Asset Type <small>(Optional)</small></label>
-                  <select 
-                     className="form-control"
-                     value={form.asset_type}
-                     onChange={e => setForm({...form, asset_type: e.target.value})}
-                     disabled={modal.mode === 'edit'}
+                  <select
+                    className="form-control"
+                    value={form.asset_type || ''}
+                    onChange={e => setForm({ ...form, asset_type: e.target.value })}
+                    disabled={modal.mode === 'edit'}
                   >
                     <option value="">All Types (Broad Allocation)</option>
-                    {assetTypes.filter(t => !form.asset_group || String(t.asset_group) === String(form.asset_group)).map(at => <option key={at.id} value={at.id}>{at.asset_name}</option>)}
+                    {assetTypes.filter(t => !form.asset_group || String(t.asset_group) === String(form.asset_group)).map(at => (
+                      <option key={at.id} value={at.id}>{at.asset_name}</option>
+                    ))}
                   </select>
                 </div>
 
                 <div className="form-group" style={{ padding: '16px', background: 'var(--bg-2)', borderRadius: '12px' }}>
                   <label className="form-label" style={{ color: 'var(--primary)', fontWeight: 700 }}>Allocation Amount (₹)</label>
-                  <input 
-                    type="number" 
+                  <input
+                    type="number"
                     className="form-control"
                     style={{ fontSize: '22px', fontWeight: 800, height: '56px', background: 'var(--bg-card)', border: '2px solid var(--border)' }}
                     placeholder="0.00"
                     value={form.budgeted_amount}
-                    onChange={e => setForm({...form, budgeted_amount: e.target.value})}
+                    onChange={e => setForm({ ...form, budgeted_amount: e.target.value })}
                     required
                     min="0"
                   />
@@ -570,20 +802,20 @@ export default function BudgetAllocation() {
 
                 <div className="form-group">
                   <label className="form-label">Description / Remarks</label>
-                  <textarea 
-                    className="form-control" 
+                  <textarea
+                    className="form-control"
                     placeholder="Provide context for this allocation..."
-                    value={form.description}
-                    onChange={e => setForm({...form, description: e.target.value})}
+                    value={form.description || ''}
+                    onChange={e => setForm({ ...form, description: e.target.value })}
                   />
                 </div>
 
                 {modal.mode === 'edit' && (
                   <div className="form-group">
                     <label className="form-label">Status</label>
-                    <select className="form-control" value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
-                        <option value="Active">Active</option>
-                        <option value="Inactive">Inactive</option>
+                    <select className="form-control" value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive</option>
                     </select>
                   </div>
                 )}
@@ -599,7 +831,124 @@ export default function BudgetAllocation() {
           </div>
         </div>
       )}
+
+      {/* Bulk CSV Budget Upload Modal */}
+      {bulkModal && (
+        <div className="modal-overlay" onClick={() => setBulkModal(false)}>
+          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '760px', width: '95%' }}>
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <FileSpreadsheet size={22} color="var(--primary)" />
+                <div>
+                  <h3 style={{ margin: 0 }}>Bulk Upload Annual Budgets (CSV / Excel)</h3>
+                  <div style={{ fontSize: '12px', color: 'var(--text-faint)', marginTop: '2px' }}>
+                    Upload a `.csv` file exported from Excel or paste rows directly. Existing matching allocations are updated automatically.
+                  </div>
+                </div>
+              </div>
+              <button className="btn btn-ghost btn-icon" onClick={() => setBulkModal(false)}><X size={20} /></button>
+            </div>
+
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '72vh', overflowY: 'auto' }}>
+              <div style={{ padding: '14px 16px', background: 'var(--bg-2)', borderRadius: '10px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                  <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>CSV Columns</div>
+                  <code>sbu, broad_function, location, asset_group, asset_type, budget_type, year, budgeted_amount, description</code>
+                </div>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={downloadTemplateCSV} style={{ border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Download size={14} /> Download Template CSV
+                </button>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">1. Select CSV File</label>
+                <input type="file" accept=".csv,.txt" className="form-control" onChange={handleFileUpload} />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Or Paste CSV / Excel Data</label>
+                <textarea
+                  className="form-control"
+                  rows={5}
+                  style={{ fontFamily: 'var(--mono)', fontSize: '12px' }}
+                  placeholder={'sbu,broad_function,location,asset_group,asset_type,budget_type,year,budgeted_amount,description\nMining,IT,Kolkata,IT,,CAPEX Budgeted,2026,2500000,Annual IT Budget'}
+                  value={csvText}
+                  onChange={e => { setCsvText(e.target.value); parseBulkText(e.target.value); }}
+                />
+                {csvError && <div style={{ color: 'var(--coral)', fontSize: '12.5px', marginTop: '6px', fontWeight: 600 }}>{csvError}</div>}
+              </div>
+
+              {csvRows.length > 0 && !uploadResult && (
+                <div>
+                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--teal)', marginBottom: '8px' }}>
+                    ✓ {csvRows.length} budget row(s) ready to import (Preview)
+                  </div>
+                  <div className="table-wrap horizontal-scroll" style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '8px' }}>
+                    <table style={{ fontSize: '12px' }}>
+                      <thead>
+                        <tr>
+                          <th>SBU</th>
+                          <th>Function</th>
+                          <th>Location</th>
+                          <th>Group</th>
+                          <th>Asset Type</th>
+                          <th>Budget Type</th>
+                          <th>Year</th>
+                          <th style={{ textAlign: 'right' }}>Amount (₹)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {csvRows.slice(0, 15).map((r, idx) => (
+                          <tr key={idx}>
+                            <td>{r.sbu || 'ALL'}</td>
+                            <td>{r.broad_function || 'ALL'}</td>
+                            <td>{r.location || 'ALL'}</td>
+                            <td>{r.asset_group}</td>
+                            <td>{r.asset_type || 'All'}</td>
+                            <td>{r.budget_type}</td>
+                            <td>{r.year}</td>
+                            <td style={{ textAlign: 'right', fontWeight: 700 }}>{r.budgeted_amount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {uploadResult && (
+                <div style={{ padding: '14px 16px', borderRadius: '10px', background: 'var(--bg-2)', border: '1px solid var(--border)' }}>
+                  <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--teal)', marginBottom: '6px' }}>
+                    ✓ {uploadResult.message}
+                  </div>
+                  <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                    Created: <strong>{uploadResult.created}</strong> · Updated: <strong>{uploadResult.updated}</strong> · Skipped: <strong>{uploadResult.failed || 0}</strong>
+                  </div>
+                  {uploadResult.errors?.length > 0 && (
+                    <ul style={{ margin: '10px 0 0', paddingLeft: '18px', color: 'var(--coral)', fontSize: '12px', maxHeight: '120px', overflowY: 'auto' }}>
+                      {uploadResult.errors.map((errMsg, idx) => <li key={idx}>{errMsg}</li>)}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="modal-footer" style={{ background: 'var(--bg-hover)', borderTopColor: 'var(--border)' }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setBulkModal(false)}>Close</button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!csvRows.length || uploading}
+                onClick={handleBulkSubmit}
+                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+              >
+                <Upload size={16} />
+                {uploading ? 'Uploading Budgets...' : `Upload ${csvRows.length} Budget Row(s)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-
