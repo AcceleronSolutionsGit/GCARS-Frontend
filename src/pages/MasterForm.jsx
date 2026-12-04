@@ -302,6 +302,20 @@ export default function MasterForm() {
     }
   };
 
+  const handleReset = () => {
+    if (!config) return;
+    const defaults = config.fields.reduce((acc, f) => ({
+      ...acc,
+      [f.key]: f.defaultValue !== undefined ? f.defaultValue : (f.type === 'select' ? f.options[0] : '')
+    }), {});
+    setForm(defaults);
+    setSelectedEmps({});
+    setEmpSearch('');
+    setEmpResults([]);
+    setDropdownSearch('');
+    toast.success('Form reset');
+  };
+
   // ── Guard: unknown type ───────────────────────────────────
   if (!config) return <div className="page-content">Invalid configuration</div>;
   if (loading) return <div className="page-content">Loading...</div>;
@@ -484,6 +498,11 @@ export default function MasterForm() {
              <button type="button" className="btn btn-ghost" onClick={() => navigate(`/masters/${type}`)}>
                 Cancel
              </button>
+             {!id && (
+               <button type="button" className="btn btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={handleReset}>
+                  Reset
+               </button>
+             )}
              <button type="submit" className="btn btn-primary btn-lg" disabled={saving}>
                {saving ? 'Saving...' : <><Save size={20} /> {id ? 'Save Changes' : 'Create Record'}</>}
              </button>

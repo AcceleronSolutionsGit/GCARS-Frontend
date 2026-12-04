@@ -227,6 +227,39 @@ export default function NewBulkRequest() {
     } finally { setLoading(false); }
   };
 
+  const handleReset = () => {
+    localStorage.removeItem('capex_draft_bulk');
+    const bulkBt = budgetTypes.find(b => b.budget_type === 'BULK');
+    setForm({
+      request_type: 'BULK',
+      sbu: '',
+      location: '',
+      asset_group: '',
+      asset_type: '',
+      budget_allocation_id: '',
+      expected_date: '',
+      procurement: 'new',
+      asset_name: '',
+      asset_description: '',
+      asset_justification: '',
+      asset_quantity: 1,
+      amount_ext_gst: '',
+      budget_type: bulkBt ? bulkBt.id : '',
+      costcentre: '',
+      vender_name1: '', sap_vender_code1: '',
+      vender_name2: '', sap_vender_code2: '',
+      vender_name3: '', sap_vender_code3: '',
+      vender_name4: '', sap_vender_code4: '',
+      manufacturer: '',
+    });
+    setItems([{ ...EMPTY_ITEM }]);
+    setMultiAsset(false);
+    setAttachments([]);
+    setAllocations([]);
+    setBudgetStatus({ checked: false, isOver: false, available: 0, message: '' });
+    toast.success('Form reset');
+  };
+
   const fmt = (n) => Number(n).toLocaleString('en-IN');
 
   return (
@@ -525,9 +558,12 @@ export default function NewBulkRequest() {
             </div>
           </div>
 
-          <div style={{ marginTop: '40px', display: 'flex', gap: '16px' }}>
+          <div style={{ marginTop: '40px', display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-ghost" style={{ background: '#EF4444', color: 'white', border: 'none', padding: '0 24px' }} onClick={() => navigate(-1)}>
               Cancel
+            </button>
+            <button type="button" className="btn btn-ghost" style={{ border: '1px solid var(--border)', padding: '0 24px' }} onClick={handleReset}>
+              Reset Form
             </button>
             <button type="submit" className="btn btn-primary" style={{ background: '#10B981', color: 'white', border: 'none', padding: '0 24px' }} disabled={loading}>
               {loading ? 'Processing...' : 'Submit'}

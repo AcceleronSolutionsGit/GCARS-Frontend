@@ -176,6 +176,16 @@ export default function MappingForm() {
     });
   };
 
+  const handleReset = () => {
+    setForm({
+      id: isEdit ? Number(id) : undefined,
+      asset_group: '',
+      asset_type: '',
+      rows: [{ sbu: ['All'], b_fun: ['All'], owner_id: '' }]
+    });
+    toast.success('Form reset');
+  };
+
   const resolveSbuLabel = (val) => {
     if (val === 'All') return 'All SBUs';
     const byId = sbus.find(s => String(s.id) === String(val));
@@ -347,6 +357,11 @@ export default function MappingForm() {
           <button type="button" className="btn btn-ghost" onClick={() => navigate('/budget-mapping')}>
             Cancel
           </button>
+          {!isEdit && (
+            <button type="button" className="btn btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={handleReset}>
+              Reset
+            </button>
+          )}
           <button type="submit" className="btn btn-primary btn-lg" disabled={saving} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Save size={18} /> {saving ? 'Saving...' : (isEdit ? 'Save Mapping Changes' : 'Create Mapping Rule')}
           </button>
