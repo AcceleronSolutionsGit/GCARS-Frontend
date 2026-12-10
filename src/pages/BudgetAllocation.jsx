@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import * as XLSX from 'xlsx';
 import api from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
@@ -280,20 +281,36 @@ export default function BudgetAllocation() {
     setBulkModal(true);
   };
 
-  const downloadTemplateCSV = () => {
+  const buildTemplateRows = () => {
     const targetYr = uploadYear || yearFilter;
     const headers = ['sbu', 'broad_function', 'location', 'asset_group', 'asset_type', 'budget_type', 'year', 'budgeted_amount', 'description'];
     const sampleSbu = sbus[0]?.sbu_name || 'Mining';
     const sampleFun = functions[0]?.b_func || 'IT';
     const sampleLoc = locations[0]?.location || 'Kolkata';
     const sampleRows = [
-      ['ALL', 'ALL', 'ALL', 'IT', 'ALL', 'CAPEX Budgeted', targetYr, '10000000', `Org-wide ALL IT CAPEX Budget (${targetYr})`],
-      ['ALL', 'ALL', 'ALL', 'Non IT', 'ALL', 'CAPEX Budgeted', targetYr, '25000000', `Org-wide ALL Non-IT CAPEX Budget (${targetYr})`],
-      ['ALL', 'ALL', 'ALL', 'IT', 'ALL', 'OPEX', targetYr, '5000000', `Org-wide ALL IT OPEX Budget (${targetYr})`],
-      [sampleSbu, sampleFun, 'ALL', 'IT', 'ALL', 'CAPEX Budgeted', targetYr, '2500000', `SBU + Function Budget (All Locations) (${targetYr})`],
-      [sampleSbu, sampleFun, sampleLoc, 'Non IT', 'ALL', 'CAPEX Budgeted', targetYr, '1500000', `Specific Location Budget (${targetYr})`]
+      ['ALL', 'ALL', 'ALL', 'IT', 'ALL', 'CAPEX Budgeted', targetYr, 10000000, `Org-wide ALL IT CAPEX Budget (${targetYr})`],
+      ['ALL', 'ALL', 'ALL', 'Non IT', 'ALL', 'CAPEX Budgeted', targetYr, 25000000, `Org-wide ALL Non-IT CAPEX Budget (${targetYr})`],
+      ['ALL', 'ALL', 'ALL', 'IT', 'ALL', 'OPEX', targetYr, 5000000, `Org-wide ALL IT OPEX Budget (${targetYr})`],
+      [sampleSbu, sampleFun, 'ALL', 'IT', 'ALL', 'CAPEX Budgeted', targetYr, 2500000, `SBU + Function Budget (All Locations) (${targetYr})`],
+      [sampleSbu, sampleFun, sampleLoc, 'Non IT', 'ALL', 'CAPEX Budgeted', targetYr, 1500000, `Specific Location Budget (${targetYr})`]
     ];
+    return { targetYr, headers, sampleRows };
+  };
 
+  const downloadTemplateExcel = () => {
+    const { targetYr, headers, sampleRows } = buildTemplateRows();
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
+    ws['!cols'] = [
+      { wch: 14 }, { wch: 18 }, { wch: 16 }, { wch: 14 }, { wch: 16 },
+      { wch: 18 }, { wch: 8 }, { wch: 18 }, { wch: 44 }
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, 'Budget_Template');
+    XLSX.writeFile(wb, `GCARS_Budget_Upload_Template_${targetYr}.xlsx`);
+  };
+
+  const downloadTemplateCSV = () => {
+    const { targetYr, headers, sampleRows } = buildTemplateRows();
     const csvContent = '\uFEFF' + [
       headers.join(','),
       ...sampleRows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
@@ -402,13 +419,62 @@ export default function BudgetAllocation() {
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const content = String(ev.target?.result || '');
-      setCsvText(content);
-      parseBulkText(content);
-    };
-    reader.readAsText(file);
+    const isExcel = /\.(xlsx|xls)$/i.test(file.name);
+    if (isExcel) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          setCsvError('');
+          setUploadResult(null);
+          const wb = XLSX.read(ev.target.result, { type: 'array' });
+          const sheetName = wb.SheetNames[0];
+          const ws = wb.Sheets[sheetName];
+          const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          if (!aoa || aoa.length < 2) {
+            setCsvRows([]);
+            setCsvError('Excel sheet must contain a header row and at least one budget row.');
+            return;
+          }
+          const rawHeaders = aoa[0].map(h =>
+            String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+          );
+          const mappedHeaders = rawHeaders.map(h => HEADER_ALIASES[h] || h);
+          if (!mappedHeaders.includes('budgeted_amount')) {
+            setCsvRows([]);
+            setCsvError('Missing "budgeted_amount" (or "amount") column in Excel header.');
+            return;
+          }
+          const parsed = [];
+          for (let i = 1; i < aoa.length; i++) {
+            const cols = aoa[i];
+            if (!cols || cols.every(c => String(c ?? '').trim() === '')) continue;
+            const obj = {};
+            mappedHeaders.forEach((key, idx) => {
+              obj[key] = cols[idx] !== undefined && cols[idx] !== null ? String(cols[idx]).trim() : '';
+            });
+            if (!obj.year) obj.year = String(uploadYear || yearFilter);
+            if (!obj.budget_type) obj.budget_type = 'CAPEX Budgeted';
+            if (!obj.asset_group) obj.asset_group = 'IT';
+            parsed.push(obj);
+          }
+          setCsvRows(parsed);
+          setCsvText(`Loaded ${parsed.length} row(s) from Excel file "${file.name}" (Sheet: ${sheetName}).`);
+          if (!parsed.length) setCsvError('No valid budget rows found in Excel file.');
+        } catch (err) {
+          setCsvRows([]);
+          setCsvError('Failed to read Excel file. Please use the provided .xlsx template.');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const content = String(ev.target?.result || '');
+        setCsvText(content);
+        parseBulkText(content);
+      };
+      reader.readAsText(file);
+    }
   };
 
   const handleBulkSubmit = async () => {
@@ -478,7 +544,7 @@ export default function BudgetAllocation() {
             <FileSpreadsheet size={18} /> Initialize New Year
           </button>
           <button className="btn btn-ghost" onClick={() => { setUploadYear(yearFilter); setOverrideYear(false); openBulkModal(); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid var(--primary)', color: 'var(--primary)' }}>
-            <Upload size={18} /> Bulk Upload CSV
+            <Upload size={18} /> Bulk Upload Excel / CSV
           </button>
           <button className="btn btn-primary btn-lg" onClick={() => openModal('add')} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Plus size={20} /> New Allocation
@@ -892,9 +958,14 @@ export default function BudgetAllocation() {
                   <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>CSV Columns (Use <code>ALL</code> for Org-wide / All SBU / All Functions / All Locations)</div>
                   <code>sbu, broad_function, location, asset_group, asset_type, budget_type, year, budgeted_amount, description</code>
                 </div>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={downloadTemplateCSV} style={{ border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Download size={14} /> Download Template CSV ({uploadYear})
-                </button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={downloadTemplateExcel} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <FileSpreadsheet size={14} /> Download Excel Template (.xlsx)
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={downloadTemplateCSV} style={{ border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Download size={14} /> CSV Template
+                  </button>
+                </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', alignItems: 'center', padding: '12px 14px', background: 'var(--bg-2)', borderRadius: '10px', border: '1px solid var(--border)' }}>
@@ -911,8 +982,8 @@ export default function BudgetAllocation() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">1. Select CSV File</label>
-                <input type="file" accept=".csv,.txt" className="form-control" onChange={handleFileUpload} />
+                <label className="form-label">1. Select Excel (.xlsx / .xls) or CSV File</label>
+                <input type="file" accept=".xlsx,.xls,.csv,.txt" className="form-control" onChange={handleFileUpload} />
               </div>
 
               <div className="form-group">

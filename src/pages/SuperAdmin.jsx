@@ -8,7 +8,7 @@ import Pagination from '../components/common/Pagination';
 const ROLE_OPTIONS = [
   { value: 'user',         label: 'Employee / User' },
   { value: 'supervisor',   label: 'Supervisor' },
-  { value: 'it_admin',     label: 'IT Admin / PS' },
+  { value: 'it_admin',     label: 'IT Head / IT Admin' },
   { value: 'budget_owner', label: 'Budget Owner' },
   { value: 'accountant',   label: 'Accountant' },
   { value: 'cfo',          label: 'CFO' },
@@ -19,7 +19,7 @@ const ROLE_OPTIONS = [
   { value: 'bulk_approver',label: 'Bulk Approver' },
 ];
 
-const APPLIES_OPTIONS = ['BOTH', 'CAPEX', 'OPEX', 'BULK'];
+const APPLIES_OPTIONS = ['BOTH', 'CAPEX', 'OPEX', 'IT_ASSETS', 'BULK'];
 
 const STEP_COLORS = {
   supervisor:   { badge: 'badge-teal',   dot: '#14B8A6' },
@@ -245,6 +245,7 @@ function FlowModal({ flow, onClose, onSave }) {
                 <option value="BOTH">BOTH</option>
                 <option value="CAPEX">CAPEX</option>
                 <option value="OPEX">OPEX</option>
+                <option value="IT_ASSETS">IT ASSETS (IT Hardware &amp; Software)</option>
                 <option value="BULK">BULK (Bulk Requests)</option>
               </select>
             </div>
@@ -1233,29 +1234,30 @@ export default function SuperAdmin() {
               </button>
               <button
                 className="btn btn-ghost btn-sm"
-                title={`Toggle entire ${wfType} flow shown below`}
+                title={`Toggle entire ${wfType === 'IT_ASSETS' ? 'IT Assets' : wfType} flow shown below`}
                 onClick={() => {
-                  const allSteps = sorted.filter(s => s.applies_to === wfType || s.applies_to === 'BOTH');
+                  const allSteps = sorted.filter(s => wfType === 'IT_ASSETS' ? s.applies_to === 'IT_ASSETS' : (s.applies_to === wfType || s.applies_to === 'BOTH'));
                   const hasActive = allSteps.some(s => s.is_active);
                   toggleFullFlow(!hasActive);
                 }}
               >
-                {sorted.filter(s => s.applies_to === wfType || s.applies_to === 'BOTH').some(s => s.is_active) ? '⏸ Pause Entire Flow' : '▶ Activate Entire Flow'}
+                {sorted.filter(s => wfType === 'IT_ASSETS' ? s.applies_to === 'IT_ASSETS' : (s.applies_to === wfType || s.applies_to === 'BOTH')).some(s => s.is_active) ? '⏸ Pause Entire Flow' : '▶ Activate Entire Flow'}
               </button>
               <button
                 className="btn btn-primary"
                 onClick={() => setModalStep({ applies_to: wfType, department: selectedDept })}
               >
-                + Add {wfType} Step
+                + Add {wfType === 'IT_ASSETS' ? 'IT Assets' : wfType} Step
               </button>
             </div>
           </div>
 
-          {/* CAPEX / OPEX sub-tabs */}
-          <div style={{ display: 'flex', gap: 0, marginBottom: 20, borderBottom: '2px solid var(--border)' }}>
+          {/* CAPEX / OPEX / IT ASSETS sub-tabs */}
+          <div style={{ display: 'flex', gap: 0, marginBottom: 20, borderBottom: '2px solid var(--border)', flexWrap: 'wrap' }}>
             {[
-              { key: 'CAPEX', label: '🏗 CAPEX Flow', color: '#F59E0B', desc: 'Capital Expenditure' },
-              { key: 'OPEX',  label: '🔧 OPEX Flow',  color: '#14B8A6', desc: 'Operational Expenditure' },
+              { key: 'CAPEX',     label: '🏗 CAPEX Flow',     color: '#F59E0B', desc: 'Capital Expenditure' },
+              { key: 'OPEX',      label: '🔧 OPEX Flow',      color: '#14B8A6', desc: 'Operational Expenditure' },
+              { key: 'IT_ASSETS', label: '💻 IT Assets Flow', color: '#A855F7', desc: 'IT Hardware & Software' },
             ].map(t => (
               <button
                 key={t.key}
@@ -1278,15 +1280,16 @@ export default function SuperAdmin() {
 
           {/* Active flow pipeline */}
           {(() => {
-            const flowColor = wfType === 'CAPEX' ? '#F59E0B' : '#14B8A6';
+            const flowColor = wfType === 'CAPEX' ? '#F59E0B' : wfType === 'IT_ASSETS' ? '#A855F7' : '#14B8A6';
+            const flowLabel = wfType === 'IT_ASSETS' ? 'IT ASSETS' : wfType;
             const flowSteps = sorted.filter(s =>
-              s.is_active && (s.applies_to === wfType || s.applies_to === 'BOTH')
+              s.is_active && (wfType === 'IT_ASSETS' ? s.applies_to === 'IT_ASSETS' : (s.applies_to === wfType || s.applies_to === 'BOTH'))
             ).sort((a, b) => a.step_order - b.step_order);
             return (
               <div className="card" style={{ marginBottom: 20, padding: '16px 20px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                   <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: flowColor }}>
-                    {wfType} Active Flow
+                    {flowLabel} Active Flow
                   </span>
                   <span style={{ fontSize: 11, color: 'var(--text-faint)' }}>
                     {flowSteps.length} step{flowSteps.length !== 1 ? 's' : ''}
@@ -1295,7 +1298,7 @@ export default function SuperAdmin() {
                 <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', rowGap: 8 }}>
                   {flowSteps.length === 0 ? (
                     <span style={{ fontSize: 12, color: 'var(--text-faint)', fontStyle: 'italic' }}>
-                      No active steps — click "+ Add {wfType} Step" to build this flow.
+                      No active steps — click "+ Add {wfType === 'IT_ASSETS' ? 'IT Assets' : wfType} Step" or "Seed Defaults" to build this flow.
                     </span>
                   ) : [
                     <div key="requester" style={{ display: 'flex', alignItems: 'center' }}>
@@ -1329,7 +1332,7 @@ export default function SuperAdmin() {
           {/* Step list for active wfType */}
           {(() => {
             const typeSteps = sorted.filter(s =>
-              s.applies_to === wfType || s.applies_to === 'BOTH'
+              wfType === 'IT_ASSETS' ? s.applies_to === 'IT_ASSETS' : (s.applies_to === wfType || s.applies_to === 'BOTH')
             );
             if (wLoading) return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1346,9 +1349,9 @@ export default function SuperAdmin() {
             );
             if (typeSteps.length === 0) return (
               <div className="empty-state">
-                <div style={{ fontSize: 36, marginBottom: 12 }}>{wfType === 'CAPEX' ? '🏗' : '🔧'}</div>
-                <h3>No {wfType} Steps Configured</h3>
-                <p>Click "+ Add {wfType} Step" above or "Seed Defaults" to get started.</p>
+                <div style={{ fontSize: 36, marginBottom: 12 }}>{wfType === 'CAPEX' ? '🏗' : wfType === 'IT_ASSETS' ? '💻' : '🔧'}</div>
+                <h3>No {wfType === 'IT_ASSETS' ? 'IT Assets' : wfType} Steps Configured</h3>
+                <p>Click "+ Add {wfType === 'IT_ASSETS' ? 'IT Assets' : wfType} Step" above or "Seed Defaults" to get started.</p>
               </div>
             );
             return (
