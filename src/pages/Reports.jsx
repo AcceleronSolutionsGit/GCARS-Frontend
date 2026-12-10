@@ -200,8 +200,13 @@ export default function Reports() {
     }
     const wb = XLSX.utils.book_new();
 
-    if (tab === 'budget_actual' || tab === 'budget_report') {
-      // Legacy Budget Vs Actual Excel splits into CAPEX & OPEX sheets
+    if (tab === 'all_capex') {
+      const capexRows = requests.filter(r => String(r.request_type || '').toUpperCase() !== 'OPEX' && !String(r.budget_type || '').toUpperCase().includes('OPEX'));
+      const opexRows  = requests.filter(r => String(r.request_type || '').toUpperCase() === 'OPEX' || String(r.budget_type || '').toUpperCase().includes('OPEX'));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(capexRows.length ? capexRows : [{ Info: 'No CAPEX records' }]), 'CAPEX');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(opexRows.length ? opexRows : [{ Info: 'No OPEX records' }]), 'OPEX');
+    } else if (tab === 'budget_actual' || tab === 'budget_report') {
+      // Split into CAPEX & OPEX tabs
       const mapRow = (r) => ({
         'Asset Group': r.asset_group || '',
         'Asset Type': r.asset_type || 'All Types',
@@ -221,11 +226,8 @@ export default function Reports() {
       });
       const capexSheet = budgetActual.filter(r => Number(r.budget_type_id) !== 3).map(mapRow);
       const opexSheet  = budgetActual.filter(r => Number(r.budget_type_id) === 3).map(mapRow);
-      if (capexSheet.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(capexSheet), 'CAPEX');
-      if (opexSheet.length)  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(opexSheet), 'OPEX');
-      if (!capexSheet.length && !opexSheet.length) {
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(budgetActual.map(mapRow)), 'Budget_Vs_Actual');
-      }
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(capexSheet.length ? capexSheet : [{ Info: 'No CAPEX budgets' }]), 'CAPEX');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(opexSheet.length ? opexSheet : [{ Info: 'No OPEX budgets' }]), 'OPEX');
     } else {
       const ws = XLSX.utils.json_to_sheet(activeRows);
       XLSX.utils.book_append_sheet(wb, ws, tab.toUpperCase().slice(0, 31));

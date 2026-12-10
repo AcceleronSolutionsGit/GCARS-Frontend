@@ -421,6 +421,49 @@ export default function BudgetAllocation() {
     URL.revokeObjectURL(url);
   };
 
+  const exportAllocationsExcel = async () => {
+    try {
+      const p = new URLSearchParams({
+        year: yearFilter,
+        page: 1,
+        limit: 5000,
+        search: debouncedSearch.trim(),
+        asset_group: groupFilter,
+        budget_type: typeFilter,
+        ...(selectedEntity?.id ? { budget_entity: selectedEntity.id } : {})
+      }).toString();
+      const { data } = await api.get(`/superadmin/allocations?${p}`);
+      const list = data.data || [];
+      if (!list.length) {
+        toast.error('No allocations available to export');
+        return;
+      }
+      const mapRow = (a) => ({
+        'ID': a.id,
+        'Budget Entity': a.entity_name || 'Global',
+        'Asset Group': a.asset_group_name || '',
+        'Asset Type': a.asset_type_name || 'All Types',
+        'Budget Type': a.budget_type_name || '',
+        'Year': a.year || yearFilter,
+        'Allocated Amount (Rs)': Number(a.budgeted_amount || 0),
+        'Committed Amount (Rs)': Number(a.committed_amount || 0),
+        'Consumed Amount (Rs)': Number(a.budget_amount_consumed || 0),
+        'Status': a.status || 'Active',
+        'Description': a.description || ''
+      });
+      const capexRows = list.filter(a => Number(a.budget_type) !== 3 && !String(a.budget_type_name || '').toUpperCase().includes('OPEX')).map(mapRow);
+      const opexRows  = list.filter(a => Number(a.budget_type) === 3 || String(a.budget_type_name || '').toUpperCase().includes('OPEX')).map(mapRow);
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(capexRows.length ? capexRows : [{ Info: 'No CAPEX allocations' }]), 'CAPEX');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(opexRows.length ? opexRows : [{ Info: 'No OPEX allocations' }]), 'OPEX');
+      XLSX.writeFile(wb, `GCARS_Budget_Allocations_${yearFilter}.xlsx`);
+      toast.success(`Exported ${list.length} budget allocations to Excel (CAPEX & OPEX tabs)!`);
+    } catch {
+      toast.error('Excel export failed');
+    }
+  };
+
   const exportAllocationsCSV = async () => {
     try {
       const p = new URLSearchParams({
@@ -635,6 +678,9 @@ export default function BudgetAllocation() {
           </p>
         </div>
         <div className="page-actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button className="btn btn-ghost" onClick={exportAllocationsExcel} style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid var(--border)' }}>
+            <FileSpreadsheet size={18} /> Export Excel
+          </button>
           <button className="btn btn-ghost" onClick={exportAllocationsCSV} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Download size={18} /> Export CSV
           </button>
