@@ -123,13 +123,15 @@ function StepModal({ step, sbus = [], onClose, onSave }) {
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal">
-        <div className="modal-header">
-          <h3>{isNew ? '+ Add Workflow Step' : 'Edit Workflow Step'}</h3>
-          <button className="btn btn-ghost btn-icon" onClick={onClose}>✕</button>
-        </div>
-        <div className="modal-body">
+    <div className="page-content fade-in" style={{ maxWidth: '780px', margin: '0 auto' }}>
+      <div style={{ marginBottom: '20px' }}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+          ← Back to Workflows
+        </button>
+        <h1 className="page-title" style={{ margin: 0 }}>{isNew ? '+ Add Workflow Step' : 'Edit Workflow Step'}</h1>
+      </div>
+      <div className="card" style={{ padding: '24px' }}>
+        <div className="modal-body" style={{ padding: 0 }}>
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">Step Order</label>
@@ -225,13 +227,15 @@ function FlowModal({ flow, onClose, onSave }) {
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ maxWidth: '500px' }}>
-        <div className="modal-header">
-          <h3>{isNew ? '✨ Create New Flow Strategy' : '⚙ Edit Flow Strategy'}</h3>
-          <button className="btn btn-ghost btn-icon" onClick={onClose}>✕</button>
-        </div>
-        <div className="modal-body">
+    <div className="page-content fade-in" style={{ maxWidth: '680px', margin: '0 auto' }}>
+      <div style={{ marginBottom: '20px' }}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+          ← Back to Workflows
+        </button>
+        <h1 className="page-title" style={{ margin: 0 }}>{isNew ? 'Create New Flow Strategy' : 'Edit Flow Strategy'}</h1>
+      </div>
+      <div className="card" style={{ padding: '24px' }}>
+        <div className="modal-body" style={{ padding: 0 }}>
           <div className="form-group">
             <label className="form-label">Flow Name</label>
             <input className="form-control" value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. High Value CAPEX" />
@@ -426,12 +430,14 @@ function UserModal({ mode, form, setForm, onClose, onSave, onBulkUpload, sbus = 
   };
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ maxWidth: 620, width: '95vw' }}>
-        <div className="modal-header">
-          <h3>{isEdit ? `Edit User: ${form.username}` : '+ New User'}</h3>
-          <button className="btn btn-ghost btn-icon" onClick={onClose}>✕</button>
-        </div>
+    <div className="page-content fade-in" style={{ maxWidth: '780px', margin: '0 auto' }}>
+      <div style={{ marginBottom: '20px' }}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+          ← Back to User Management
+        </button>
+        <h1 className="page-title" style={{ margin: 0 }}>{isEdit ? `Edit User: ${form.username}` : '+ New User'}</h1>
+      </div>
+      <div className="card" style={{ padding: '24px' }}>
 
         {/* Sub-tabs (only on Add new / Bulk mode) */}
         {showTabs && (
@@ -1133,6 +1139,66 @@ export default function SuperAdmin() {
   const activeOwners   = owners.filter(o => o.status === 'Active').length;
   const inactiveOwners = owners.filter(o => o.status === 'Inactive').length;
 
+  if (modalStep !== null) {
+    return (
+      <StepModal
+        step={modalStep}
+        sbus={sbus}
+        onClose={() => setModalStep(null)}
+        onSave={saveStep}
+      />
+    );
+  }
+
+  if (flowModal) {
+    return (
+      <FlowModal
+        flow={flowModal}
+        onClose={() => setFlowModal(null)}
+        onSave={async (form) => {
+          try {
+            if (flowModal.id) {
+              await api.put(`/superadmin/workflows/${flowModal.id}`, form);
+              toast.success('Strategy updated');
+            } else {
+              await api.post('/superadmin/workflows', form);
+              toast.success('Strategy created');
+            }
+            setFlowModal(null);
+            loadFlows();
+          } catch { toast.error('Failed to save strategy'); }
+        }}
+      />
+    );
+  }
+
+  if (userModal) {
+    return (
+      <UserModal
+        mode={userModal}
+        form={userForm}
+        setForm={setUserForm}
+        onClose={() => setUserModal(null)}
+        onSave={saveUser}
+        onBulkUpload={bulkUploadUsers}
+        sbus={sbus}
+        flows={flows}
+        dbRoles={dbRoles}
+        functions={functions}
+      />
+    );
+  }
+
+  if (rbacModal === 'add-role' || rbacModal === 'edit-role') {
+    return (
+      <RoleModal
+        role={rbacModal === 'edit-role' ? activeRole : null}
+        onClose={() => setRbacModal(null)}
+        onSuccess={() => { setRbacModal(null); loadDbRoles(); }}
+      />
+    );
+  }
+
   return (
     <div className="page-content fade-in">
       <div className="page-header">
@@ -1435,22 +1501,6 @@ export default function SuperAdmin() {
               />
             )}
           </div>
-
-          {/* User Modal */}
-          {userModal && (
-            <UserModal
-              mode={userModal}
-              form={userForm}
-              setForm={setUserForm}
-              onClose={() => setUserModal(null)}
-              onSave={saveUser}
-              onBulkUpload={bulkUploadUsers}
-              sbus={sbus}
-              flows={flows}
-              dbRoles={dbRoles}
-              functions={functions}
-            />
-          )}
         </div>
       )}
 
@@ -1854,45 +1904,6 @@ export default function SuperAdmin() {
           </div>
         </div>
       )}
-
-      {/* Workflow step modal */}
-      {modalStep !== null && (
-        <StepModal
-          step={modalStep}
-          sbus={sbus}
-          onClose={() => setModalStep(null)}
-          onSave={saveStep}
-        />
-      )}
-
-      {/* Flow Management Modal */}
-      {flowModal && (
-        <FlowModal
-          flow={flowModal}
-          onClose={() => setFlowModal(null)}
-          onSave={async (form) => {
-            try {
-              if (flowModal.id) {
-                await api.put(`/superadmin/workflows/${flowModal.id}`, form);
-                toast.success('Strategy updated');
-              } else {
-                await api.post('/superadmin/workflows', form);
-                toast.success('Strategy created');
-              }
-              setFlowModal(null);
-              loadFlows();
-            } catch { toast.error('Failed to save strategy'); }
-          }}
-        />
-      )}
-
-      {/* RBAC Modals */}
-      {rbacModal === 'add-role' && (
-        <RoleModal onClose={() => setRbacModal(null)} onSuccess={() => { setRbacModal(null); loadDbRoles(); }} />
-      )}
-      {rbacModal === 'edit-role' && (
-        <RoleModal role={activeRole} onClose={() => setRbacModal(null)} onSuccess={() => { setRbacModal(null); loadDbRoles(); }} />
-      )}
     </div>
   );
 }
@@ -1911,14 +1922,27 @@ const RoleModal = ({ role, onClose, onSuccess }) => {
     } catch { toast.error('Failed to save role'); } finally { setLoading(false); }
   };
   return (
-    <div className="modal-overlay" onClick={onClose}><div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 400 }}>
-      <div className="modal-header"><h3>{role ? 'Edit Role' : 'Create New Role'}</h3><button className="btn btn-ghost btn-icon" onClick={onClose}>✕</button></div>
-      <form onSubmit={handleSubmit}><div className="modal-body">
-        <div className="form-group"><label>Role Identifier</label><input className="form-control" value={data.name} onChange={e => setData({...data, name: e.target.value})} disabled={!!role} required /></div>
-        <div className="form-group"><label>Display Name</label><input className="form-control" value={data.display_name} onChange={e => setData({...data, display_name: e.target.value})} required /></div>
-        <div className="form-group"><label>Description</label><textarea className="form-control" value={data.description} onChange={e => setData({...data, description: e.target.value})} /></div>
-      </div><div className="modal-footer"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary" disabled={loading}>Save</button></div></form>
-    </div></div>
+    <div className="page-content fade-in" style={{ maxWidth: '640px', margin: '0 auto' }}>
+      <div style={{ marginBottom: '20px' }}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+          ← Back to Super Admin
+        </button>
+        <h1 className="page-title" style={{ margin: 0 }}>{role ? 'Edit Role' : 'Create New Role'}</h1>
+      </div>
+      <div className="card" style={{ padding: '24px' }}>
+        <form onSubmit={handleSubmit}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div className="form-group"><label className="form-label">Role Identifier</label><input className="form-control" value={data.name} onChange={e => setData({...data, name: e.target.value})} disabled={!!role} required /></div>
+            <div className="form-group"><label className="form-label">Display Name</label><input className="form-control" value={data.display_name} onChange={e => setData({...data, display_name: e.target.value})} required /></div>
+            <div className="form-group"><label className="form-label">Description</label><textarea className="form-control" rows={3} value={data.description} onChange={e => setData({...data, description: e.target.value})} /></div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={loading}>Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 };
 

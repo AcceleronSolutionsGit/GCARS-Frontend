@@ -188,6 +188,82 @@ const BudgetOwners = () => {
     } catch { toast.error('Failed to remove'); }
   };
 
+  if (modal) {
+    return (
+      <div className="page-content fade-in" style={{ maxWidth: '720px', margin: '0 auto' }}>
+        <div style={{ marginBottom: '20px' }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModal(null)} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+            ← Back to Business Head List
+          </button>
+          <h1 className="legacy-page-title" style={{ margin: 0 }}>{modal.mode === 'add' ? 'Add Business Head' : 'Edit Business Head'}</h1>
+        </div>
+        <div className="card" style={{ padding: '24px' }}>
+          <form onSubmit={handleSubmit}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              <div className="form-group">
+                <label className="form-label">Designation *</label>
+                <input
+                  className="form-control"
+                  required
+                  value={formData.head}
+                  onChange={e => setFormData(prev => ({ ...prev, head: e.target.value }))}
+                  placeholder="e.g. IT Head, Marketing Head, CFO..."
+                />
+              </div>
+
+              <div className="form-group" style={{ position: 'relative' }}>
+                <label className="form-label">Employee *</label>
+                {selectedEmp ? (
+                  <div style={{ padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-2)' }}>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{selectedEmp.name}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedEmp.emp_no} · {selectedEmp.desg}</div>
+                    </div>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedEmp(null)}>Change</button>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={empSearch}
+                      onChange={e => setEmpSearch(e.target.value)}
+                      placeholder="Search by name or emp code..."
+                    />
+                    {empResults.length > 0 && (
+                      <div className="card shadow-lg" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100, padding: '4px', marginTop: '4px', maxHeight: '220px', overflowY: 'auto' }}>
+                        {empResults.map(emp => (
+                          <div
+                            key={emp.emp_no}
+                            style={{ padding: '8px 12px', cursor: 'pointer', borderRadius: '6px' }}
+                            className="nav-link"
+                            onClick={() => selectEmployee(emp)}
+                          >
+                            <div style={{ fontWeight: 600 }}>{emp.name} <small style={{ color: '#999' }}>({emp.emp_no})</small></div>
+                            <div style={{ fontSize: '11px', color: '#999' }}>{emp.desg}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
+              {modal.mode === 'edit' ? (
+                <button type="button" className="btn btn-ghost" onClick={() => handleDelete(modal.id)} style={{ color: '#dc3545', fontWeight: 600 }}>Delete</button>
+              ) : <div />}
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button type="button" className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">{modal.mode === 'add' ? 'Add Business Head' : 'Save Changes'}</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page-content fade-in">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
@@ -223,79 +299,6 @@ const BudgetOwners = () => {
             onEdit={(row) => openModal('edit', row)}
           />
         </>
-      )}
-
-      {/* Edit Modal */}
-      {modal && (
-        <div className="modal-overlay" onClick={() => setModal(null)}>
-          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px' }}>
-            <div className="modal-header">
-              <h3 style={{ margin: 0 }}>{modal.mode === 'add' ? 'Add Business Head' : 'Edit Business Head'}</h3>
-              <button className="btn btn-ghost btn-icon" onClick={() => setModal(null)}><X size={20} /></button>
-            </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div className="form-group">
-                  <label className="form-label">Designation *</label>
-                  <input
-                    className="form-control"
-                    required
-                    value={formData.head}
-                    onChange={e => setFormData(prev => ({ ...prev, head: e.target.value }))}
-                    placeholder="e.g. IT Head, Marketing Head, CFO..."
-                  />
-                </div>
-
-                <div className="form-group" style={{ position: 'relative' }}>
-                  <label className="form-label">Employee *</label>
-                  {selectedEmp ? (
-                    <div style={{ padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8f9fa' }}>
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{selectedEmp.name}</div>
-                        <div style={{ fontSize: '12px', color: '#666' }}>{selectedEmp.emp_no} · {selectedEmp.desg}</div>
-                      </div>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedEmp(null)}>Change</button>
-                    </div>
-                  ) : (
-                    <>
-                      <input
-                        type="text"
-                        className="form-control"
-                        value={empSearch}
-                        onChange={e => setEmpSearch(e.target.value)}
-                        placeholder="Search by name or emp code..."
-                      />
-                      {empResults.length > 0 && (
-                        <div className="card shadow-lg" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100, padding: '4px', marginTop: '4px', maxHeight: '200px', overflowY: 'auto' }}>
-                          {empResults.map(emp => (
-                            <div
-                              key={emp.emp_no}
-                              style={{ padding: '8px 12px', cursor: 'pointer', borderRadius: '6px' }}
-                              className="nav-link"
-                              onClick={() => selectEmployee(emp)}
-                            >
-                              <div style={{ fontWeight: 600 }}>{emp.name} <small style={{ color: '#999' }}>({emp.emp_no})</small></div>
-                              <div style={{ fontSize: '11px', color: '#999' }}>{emp.desg}</div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-              <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                {modal.mode === 'edit' ? (
-                  <button type="button" className="btn btn-ghost" onClick={() => handleDelete(modal.id)} style={{ color: '#dc3545', fontWeight: 600 }}>Delete</button>
-                ) : <div />}
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button type="button" className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
-                  <button type="submit" className="btn btn-primary">{modal.mode === 'add' ? 'Add' : 'Save Changes'}</button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
 
       <style dangerouslySetInnerHTML={{ __html: `

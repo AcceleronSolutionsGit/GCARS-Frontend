@@ -620,8 +620,12 @@ export default function BudgetAllocation() {
     return [current - 1, current, current + 1, current + 2, current + 3];
   }, []);
 
+  const hasActiveFormPage = Boolean(entityModal || modal || bulkModal || copyYearModal);
+
   return (
     <div className="page-content fade-in">
+      {!hasActiveFormPage && (
+        <>
       <div className="page-header">
         <div>
           <div className="kicker">Finance Head · Budget Entity &amp; Allotment</div>
@@ -1033,17 +1037,23 @@ export default function BudgetAllocation() {
       )}
         </>
       )}
+        </>
+      )}
 
-      {/* Add / Edit Budget Entity Modal (matches legacy add-budgetentity.blade.php) */}
+      {/* FULL PAGE: Add / Edit Budget Entity (matches legacy add-budgetentity.blade.php) */}
       {entityModal && (
-        <div className="modal-overlay" onClick={() => setEntityModal(null)}>
-          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '520px', width: '95%' }}>
-            <div className="modal-header">
-              <h3 style={{ margin: 0 }}>{entityModal.mode === 'add' ? 'Budget Entity Add' : 'Edit Budget Entity'}</h3>
-              <button className="btn btn-ghost btn-icon" onClick={() => setEntityModal(null)}><X size={20} /></button>
+        <div style={{ maxWidth: '860px', margin: '0 auto' }}>
+          <div className="page-header" style={{ marginBottom: '20px' }}>
+            <div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEntityModal(null)} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+                ← Back to Budget Entity List
+              </button>
+              <h1 className="page-title" style={{ margin: 0 }}>{entityModal.mode === 'add' ? 'Budget Entity Add' : 'Edit Budget Entity'}</h1>
             </div>
+          </div>
+          <div className="card" style={{ padding: '24px' }}>
             <form onSubmit={handleEntitySave}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '18px' }}>
                 <div className="form-group">
                   <label className="form-label">Budget Entity</label>
                   <input className="form-control" value={entityForm.entity_name} readOnly placeholder="Auto-generated from SBU - Broad Function - Location" />
@@ -1091,29 +1101,31 @@ export default function BudgetAllocation() {
                   </select>
                 </div>
               </div>
-              <div className="modal-footer" style={{ background: 'var(--bg-hover)', borderTopColor: 'var(--border)' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
                 <button type="button" className="btn btn-ghost" onClick={() => setEntityModal(null)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Submit</button>
+                <button type="submit" className="btn btn-primary" style={{ padding: '0 28px' }}>Submit</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Single Add/Edit Budget Modal (matches legacy add-capex-allocation.blade.php) */}
+      {/* FULL PAGE: Add / Edit Budget (matches legacy add-capex-allocation.blade.php) */}
       {modal && (
-        <div className="modal-overlay" onClick={() => setModal(null)}>
-          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '520px', width: '95%' }}>
-            <div className="modal-header">
-              <div>
-                <h3 style={{ margin: 0 }}>{modal.mode === 'add' ? 'Add Budget' : 'Edit Budget'}</h3>
-                <div style={{ fontSize: '12px', color: 'var(--text-faint)', marginTop: '4px' }}>Year: {form.year || yearFilter}</div>
-              </div>
-              <button className="btn btn-ghost btn-icon" onClick={() => setModal(null)}><X size={20} /></button>
+        <div style={{ maxWidth: '860px', margin: '0 auto' }}>
+          <div className="page-header" style={{ marginBottom: '20px' }}>
+            <div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModal(null)} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+                ← Back to Budget List
+              </button>
+              <h1 className="page-title" style={{ margin: 0 }}>{modal.mode === 'add' ? 'Add Budget' : 'Edit Budget'}</h1>
+              <div style={{ fontSize: '12.5px', color: 'var(--text-faint)', marginTop: '4px' }}>Year: {form.year || yearFilter}</div>
             </div>
+          </div>
 
+          <div className="card" style={{ padding: '24px' }}>
             <form onSubmit={handleSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                 {modal.mode === 'add' && selectedEntity ? (
                   <div className="form-group">
                     <label className="form-label">Budget Entity</label>
@@ -1272,10 +1284,10 @@ export default function BudgetAllocation() {
                 )}
               </div>
 
-              <div className="modal-footer" style={{ background: 'var(--bg-hover)', borderTopColor: 'var(--border)' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
                 <button type="button" className="btn btn-ghost" style={{ padding: '0 20px' }} onClick={() => setModal(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" style={{ padding: '0 28px', height: '44px' }}>
-                  {modal.mode === 'add' ? 'Confirm Allocation' : 'Update Changes'}
+                  {modal.mode === 'add' ? 'Submit' : 'Update Changes'}
                 </button>
               </div>
             </form>
@@ -1283,24 +1295,24 @@ export default function BudgetAllocation() {
         </div>
       )}
 
-      {/* Bulk CSV Budget Upload Modal */}
+      {/* FULL PAGE: Bulk Excel / CSV Budget Upload */}
       {bulkModal && (
-        <div className="modal-overlay" onClick={() => setBulkModal(false)}>
-          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '760px', width: '95%' }}>
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <FileSpreadsheet size={22} color="var(--primary)" />
-                <div>
-                  <h3 style={{ margin: 0 }}>Bulk Upload Annual Budgets (CSV / Excel)</h3>
-                  <div style={{ fontSize: '12px', color: 'var(--text-faint)', marginTop: '2px' }}>
-                    Upload a `.csv` file exported from Excel or paste rows directly. Existing matching allocations are updated automatically.
-                  </div>
-                </div>
+        <div style={{ maxWidth: '960px', margin: '0 auto' }}>
+          <div className="page-header" style={{ marginBottom: '20px' }}>
+            <div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBulkModal(false)} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+                ← Back to Budget Allocation
+              </button>
+              <h1 className="page-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <FileSpreadsheet size={24} color="var(--primary)" /> Bulk Upload Annual Budgets (Excel / CSV)
+              </h1>
+              <div style={{ fontSize: '12.5px', color: 'var(--text-faint)', marginTop: '4px' }}>
+                Upload an Excel (.xlsx/.xls) or CSV file, or paste rows directly. Existing matching allocations are updated automatically.
               </div>
-              <button className="btn btn-ghost btn-icon" onClick={() => setBulkModal(false)}><X size={20} /></button>
             </div>
+          </div>
 
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '72vh', overflowY: 'auto' }}>
+          <div className="card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
               <div style={{ padding: '14px 16px', background: 'var(--bg-2)', borderRadius: '10px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                 <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
                   <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>CSV Columns (Use <code>ALL</code> for Org-wide / All SBU / All Functions / All Locations)</div>
@@ -1400,10 +1412,8 @@ export default function BudgetAllocation() {
                   )}
                 </div>
               )}
-            </div>
-
-            <div className="modal-footer" style={{ background: 'var(--bg-hover)', borderTopColor: 'var(--border)' }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setBulkModal(false)}>Close</button>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '8px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setBulkModal(false)}>Cancel</button>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -1419,20 +1429,24 @@ export default function BudgetAllocation() {
         </div>
       )}
 
-      {/* Initialize New Calendar Year Modal */}
+      {/* FULL PAGE: Initialize New Calendar Year Budgets */}
       {copyYearModal && (
-        <div className="modal-overlay" onClick={() => setCopyYearModal(false)}>
-          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px', width: '95%' }}>
-            <div className="modal-header">
-              <h3 style={{ margin: 0 }}>Initialize New Calendar Year Budgets</h3>
-              <button className="btn btn-ghost btn-icon" onClick={() => setCopyYearModal(false)}><X size={20} /></button>
+        <div style={{ maxWidth: '640px', margin: '0 auto' }}>
+          <div className="page-header" style={{ marginBottom: '20px' }}>
+            <div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCopyYearModal(false)} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+                ← Back to Budget Allocation
+              </button>
+              <h1 className="page-title" style={{ margin: 0 }}>Initialize New Calendar Year Budgets</h1>
             </div>
+          </div>
+          <div className="card" style={{ padding: '24px' }}>
             <form onSubmit={handleCopyYearSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
                   Roll over all active budget allocations from a source year into a new calendar year with zeroed consumption/commitments. Existing rows in the target year are preserved.
                 </p>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
                   <div className="form-group">
                     <label className="form-label">Copy From Year</label>
                     <select className="form-control" value={copySourceYear} onChange={e => setCopySourceYear(Number(e.target.value))}>
@@ -1451,7 +1465,7 @@ export default function BudgetAllocation() {
                   <input type="number" step="0.5" className="form-control" value={copyAdjPct} onChange={e => setCopyAdjPct(e.target.value)} placeholder="0 (exact copy), 10 (+10%)" />
                 </div>
               </div>
-              <div className="modal-footer" style={{ background: 'var(--bg-hover)', borderTopColor: 'var(--border)' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
                 <button type="button" className="btn btn-ghost" onClick={() => setCopyYearModal(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={copyingYear || copySourceYear === copyTargetYear}>
                   {copyingYear ? 'Initializing...' : `Initialize ${copyTargetYear} Budgets`}

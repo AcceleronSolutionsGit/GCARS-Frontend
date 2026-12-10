@@ -69,6 +69,16 @@ const RolesPermissions = () => {
 
   if (loading && roles.length === 0) return <div className="page-content loading-center"><div className="loading-spinner" /></div>;
 
+  if (modal === 'add-role' || modal === 'edit-role') {
+    return (
+      <RoleModal
+        role={modal === 'edit-role' ? activeRole : null}
+        onClose={() => setModal(null)}
+        onSuccess={() => { setModal(null); fetchData(); }}
+      />
+    );
+  }
+
   return (
     <>
       <div className="page-content fade-in budget-mapping-container">
@@ -238,12 +248,6 @@ const RolesPermissions = () => {
         </div>
       </div>
 
-      {modal === 'add-role' && (
-        <RoleModal onClose={() => setModal(null)} onSuccess={() => { setModal(null); fetchData(); }} />
-      )}
-      {modal === 'edit-role' && (
-        <RoleModal role={activeRole} onClose={() => setModal(null)} onSuccess={() => { setModal(null); fetchData(); }} />
-      )}
       </div>
     </>
   );
@@ -273,29 +277,31 @@ const RoleModal = ({ role, onClose, onSuccess }) => {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px' }}>
-        <div className="modal-header">
-          <h3>{role ? 'Edit Role' : 'Create New Role'}</h3>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button>
-        </div>
+    <div className="page-content fade-in" style={{ maxWidth: '680px', margin: '0 auto' }}>
+      <div style={{ marginBottom: '20px' }}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} style={{ marginBottom: '8px', padding: '4px 10px' }}>
+          ← Back to Roles &amp; Permissions
+        </button>
+        <h1 className="page-title" style={{ margin: 0 }}>{role ? 'Edit Role' : 'Create New Role'}</h1>
+      </div>
+      <div className="card" style={{ padding: '24px' }}>
         <form onSubmit={handleSubmit}>
-          <div className="modal-body">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div className="form-group">
-              <label>Role Identifier (Internal)</label>
-              <input type="text" required placeholder="e.g. regional_admin" value={data.name} onChange={e => setData({...data, name: e.target.value})} disabled={!!role} style={{ opacity: role ? 0.6 : 1 }} />
-              {role && <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px' }}>Identifier cannot be changed after creation.</div>}
+              <label className="form-label">Role Identifier (Internal)</label>
+              <input className="form-control" type="text" required placeholder="e.g. regional_admin" value={data.name} onChange={e => setData({...data, name: e.target.value})} disabled={!!role} style={{ opacity: role ? 0.6 : 1 }} />
+              {role && <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>Identifier cannot be changed after creation.</div>}
             </div>
             <div className="form-group">
-              <label>Display Name</label>
-              <input type="text" required placeholder="e.g. Regional Admin" value={data.display_name} onChange={e => setData({...data, display_name: e.target.value})} />
+              <label className="form-label">Display Name</label>
+              <input className="form-control" type="text" required placeholder="e.g. Regional Admin" value={data.display_name} onChange={e => setData({...data, display_name: e.target.value})} />
             </div>
             <div className="form-group">
-              <label>Description (Optional)</label>
-              <textarea placeholder="Briefly describe what this role is for" value={data.description} onChange={e => setData({...data, description: e.target.value})} />
+              <label className="form-label">Description (Optional)</label>
+              <textarea className="form-control" rows={3} placeholder="Briefly describe what this role is for" value={data.description} onChange={e => setData({...data, description: e.target.value})} />
             </div>
           </div>
-          <div className="modal-footer">
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={loading}>{role ? 'Save Changes' : 'Create Role'}</button>
           </div>
