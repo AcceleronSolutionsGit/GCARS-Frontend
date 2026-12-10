@@ -1444,7 +1444,7 @@ export default function BudgetAllocation() {
             <form onSubmit={handleCopyYearSubmit}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
-                  Initializes all active budget entries from the source Calendar Year into the new Calendar Year with <strong>₹0</strong> allocated, committed, and consumed amounts — ready for Finance Head to enter or bulk-upload the new year&apos;s budgets. Existing entries in the target Calendar Year are preserved.
+                  Initializes all active budget entries from the source Calendar Year into the target Calendar Year and sets <strong>all allocated, committed, and consumed amounts in the target Calendar Year to ₹0</strong> — ready for Finance Head to enter or bulk-upload the new year&apos;s budgets.
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
                   <div className="form-group">
