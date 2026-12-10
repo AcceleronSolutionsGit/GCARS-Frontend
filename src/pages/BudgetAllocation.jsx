@@ -921,7 +921,7 @@ export default function BudgetAllocation() {
       {/* Filter & Search Bar */}
       <div className="card" style={{ marginBottom: '24px', padding: '16px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Calendar Year</div>
+          <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Year</div>
           <select
             style={{ width: '120px', fontWeight: 600 }}
             className="form-control"
@@ -1376,9 +1376,9 @@ export default function BudgetAllocation() {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', alignItems: 'center', padding: '12px 14px', background: 'var(--bg-2)', borderRadius: '10px', border: '1px solid var(--border)' }}>
                 <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" style={{ marginBottom: '4px' }}>Target Calendar Year</label>
+                  <label className="form-label" style={{ marginBottom: '4px' }}>Target Year</label>
                   <select className="form-control" value={uploadYear} onChange={e => setUploadYear(Number(e.target.value))}>
-                    {years.map(y => <option key={y} value={y}>Calendar Year {y}</option>)}
+                    {years.map(y => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', cursor: 'pointer', marginTop: '18px' }}>
@@ -1494,15 +1494,15 @@ export default function BudgetAllocation() {
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
                   <div className="form-group">
-                    <label className="form-label">Source Calendar Year</label>
+                    <label className="form-label">Source Year</label>
                     <select className="form-control" value={copySourceYear} onChange={e => setCopySourceYear(Number(e.target.value))}>
-                      {years.map(y => <option key={y} value={y}>Calendar Year {y}</option>)}
+                      {years.map(y => <option key={y} value={y}>{y}</option>)}
                     </select>
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Target New Calendar Year</label>
+                    <label className="form-label">Target New Year</label>
                     <select className="form-control" value={copyTargetYear} onChange={e => setCopyTargetYear(Number(e.target.value))}>
-                      {years.map(y => <option key={y} value={y}>Calendar Year {y}</option>)}
+                      {years.map(y => <option key={y} value={y}>{y}</option>)}
                     </select>
                   </div>
                 </div>

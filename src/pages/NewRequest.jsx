@@ -128,10 +128,11 @@ export default function NewRequest() {
         setForm(f => ({ ...f, request_type: derivedReqType }));
       }
 
-      if (String(form.budget_type) === '2') {
-        // CAPEX Non Budgeted does not require a pre-allocated budget row
+      if (String(form.budget_type) === '2' || derivedReqType === 'OPEX') {
+        // Non-Budgeted CAPEX and OPEX do not show or require a pre-allocated budget row during request entry
         setAllocations([]);
         setForm(f => ({ ...f, budget_allocation_id: '' }));
+        setBudgetStatus({ checked: false, isOver: false, available: 0, message: '' });
         return;
       }
 
@@ -354,7 +355,7 @@ export default function NewRequest() {
             )}
 
             {/* Allocation - automatically done, only show info if missing on budgeted types */}
-            {form.budget_type && String(form.budget_type) !== '2' && allocations.length === 0 && (
+            {form.budget_type && String(form.budget_type) !== '2' && form.request_type !== 'OPEX' && allocations.length === 0 && (
               <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                 <div style={{ fontSize: '12px', color: 'var(--primary)', marginTop: '8px', fontWeight: 600 }}>
                   ℹ No pre-allocated budget bucket found for your department/category; request will still be submitted for approval.

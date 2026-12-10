@@ -126,8 +126,8 @@ export default function Dashboard() {
             Welcome back, <strong>{user?.name || user?.username}</strong> — {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
           </p>
         </div>
-        <select className="form-control" value={year || activeYear} onChange={e => setYear(Number(e.target.value))} style={{ width: '165px' }}>
-          {yearOptions.map(y => <option key={y} value={y}>Calendar Year {y}</option>)}
+        <select className="form-control" value={year || activeYear} onChange={e => setYear(Number(e.target.value))} style={{ width: '110px' }}>
+          {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
         </select>
       </div>
 

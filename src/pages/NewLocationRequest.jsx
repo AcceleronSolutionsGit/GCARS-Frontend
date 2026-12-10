@@ -279,23 +279,25 @@ export default function NewLocationRequest() {
                 {assetTypes.map(at => <option key={at.id} value={at.id}>{at.asset_name}</option>)}
               </select>
             </div>
-            <div className="form-group" style={{ gridColumn: 'span 2' }}>
-              <label className="form-label">Matching Budget Pool</label>
-              <select className="form-control" value={form.budget_allocation_id} onChange={e => setForm({ ...form, budget_allocation_id: e.target.value })}>
-                <option value="">— Auto-match / None —</option>
-                {allocations.map(a => {
-                  const avail = Number(a.budgeted_amount || 0) - Number(a.committed_amount || 0) - Number(a.budget_amount_consumed || 0);
-                  return (
-                    <option key={a.id} value={a.id}>
-                      {a.entity_name || 'Global Pool'} · {a.asset_name || 'All Assets'} (Available: ₹{avail.toLocaleString('en-IN')})
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+            {form.request_type !== 'OPEX' && Number(form.budget_type) !== 3 && (
+              <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                <label className="form-label">Matching Budget Pool</label>
+                <select className="form-control" value={form.budget_allocation_id} onChange={e => setForm({ ...form, budget_allocation_id: e.target.value })}>
+                  <option value="">— Auto-match / None —</option>
+                  {allocations.map(a => {
+                    const avail = Number(a.budgeted_amount || 0) - Number(a.committed_amount || 0) - Number(a.budget_amount_consumed || 0);
+                    return (
+                      <option key={a.id} value={a.id}>
+                        {a.entity_name || 'Global Pool'} · {a.asset_name || 'All Assets'} (Available: ₹{avail.toLocaleString('en-IN')})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
           </div>
 
-          {selectedAlloc && (
+          {form.request_type !== 'OPEX' && Number(form.budget_type) !== 3 && selectedAlloc && (
             <div style={{
               marginTop: '14px', padding: '12px 16px', borderRadius: '10px',
               background: availBalance < Number(form.amount_ext_gst || 0) ? 'rgba(239,68,68,0.08)' : 'rgba(34,197,94,0.08)',

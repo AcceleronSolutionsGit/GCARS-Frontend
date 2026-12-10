@@ -510,7 +510,7 @@ export default function RequestDetail() {
                 </div>
               </div>
               
-              {availBudget ? (
+              {request.request_type !== 'OPEX' && Number(request.budget_type) !== 3 && (availBudget ? (
                 <div style={{
                   padding: '16px',
                   background: availBudget.available_amount < Number(request.amount_ext_gst || 0) ? 'rgba(239,68,68,0.06)' : 'rgba(59,130,246,0.06)',
@@ -519,7 +519,7 @@ export default function RequestDetail() {
                 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                     <span style={{ fontSize: '10px', fontWeight: 700, color: availBudget.available_amount < Number(request.amount_ext_gst || 0) ? '#ef4444' : '#3b82f6', textTransform: 'uppercase' }}>
-                      Available Budget for Asset (FY {availBudget.year})
+                      Available Budget for Asset ({availBudget.year})
                     </span>
                     {availBudget.available_amount < Number(request.amount_ext_gst || 0) && (
                       <span className="badge badge-danger" style={{ fontSize: '9px', padding: '2px 6px' }}>Exceeds Available</span>
@@ -543,7 +543,7 @@ export default function RequestDetail() {
                     {request.budget_type_name || 'Unmapped'} — verify department allocation before approving.
                   </div>
                 </div>
-              )}
+              ))}
 
               {request.approve_amount > 0 && (
                 <div style={{ padding: '16px', background: 'var(--primary-bg)', borderRadius: '16px', border: '1px solid var(--primary-border)' }}>
