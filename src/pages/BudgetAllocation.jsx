@@ -239,6 +239,7 @@ export default function BudgetAllocation() {
     try {
       const payload = { ...form };
       if (!payload.asset_type) payload.asset_type = null;
+      if (!payload.loc_id) payload.loc_id = null;
 
       if (modal.mode === 'add') {
         await api.post('/superadmin/allocations', payload);
@@ -720,12 +721,11 @@ export default function BudgetAllocation() {
                       </div>
 
                       <div className="form-group">
-                        <label className="form-label">Location</label>
+                        <label className="form-label">Location <small>(Optional)</small></label>
                         <SearchableSelect
                           value={form.loc_id}
                           onChange={val => setForm({ ...form, loc_id: val })}
-                          required
-                          placeholder="Select Location..."
+                          placeholder="All Locations (Optional)"
                           options={locations.map(l => ({ value: l.id, label: l.location }))}
                         />
                       </div>
