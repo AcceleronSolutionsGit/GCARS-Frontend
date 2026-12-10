@@ -36,7 +36,8 @@ const fmtINR = (v) => `₹${Number(v || 0).toLocaleString('en-IN')}`;
 
 const REPORT_TABS = [
   { key: 'all_capex',     label: 'All Capex Report',   icon: <FileText size={16} /> },
-  { key: 'budget_actual', label: 'Budget Vs Actual',   icon: <Wallet size={16} /> },
+  { key: 'budget_report', label: 'Budget Report',      icon: <Wallet size={16} /> },
+  { key: 'budget_actual', label: 'Budget Vs Actual',   icon: <BarChart3 size={16} /> },
   { key: 'ytd',           label: 'YTD Report (SBU)',   icon: <Building2 size={16} /> },
   { key: 'yoy',           label: 'YoY Report',         icon: <TrendingUp size={16} /> },
   { key: 'asset_wise',    label: 'Asset-Wise Report',  icon: <Layers size={16} /> },
@@ -103,7 +104,7 @@ export default function Reports() {
         }).toString();
         const { data } = await api.get(`/reports/all-requests?${p}`);
         if (data.success) setRequests(data.data || []);
-      } else if (tab === 'budget_actual') {
+      } else if (tab === 'budget_actual' || tab === 'budget_report') {
         const p = new URLSearchParams({
           year: filters.year,
           asset_group: filters.asset_group,
@@ -158,7 +159,7 @@ export default function Reports() {
   // Current active dataset for pagination & CSV/Excel export
   const activeRows = useMemo(() => {
     if (tab === 'all_capex') return requests;
-    if (tab === 'budget_actual') return budgetActual;
+    if (tab === 'budget_actual' || tab === 'budget_report') return budgetActual;
     if (tab === 'ytd') return ytdRows;
     if (tab === 'yoy') return yoyRows;
     return assetRows;
@@ -199,7 +200,7 @@ export default function Reports() {
     }
     const wb = XLSX.utils.book_new();
 
-    if (tab === 'budget_actual') {
+    if (tab === 'budget_actual' || tab === 'budget_report') {
       // Legacy Budget Vs Actual Excel splits into CAPEX & OPEX sheets
       const mapRow = (r) => ({
         'Asset Group': r.asset_group || '',
@@ -249,7 +250,7 @@ export default function Reports() {
         { label: 'Total Value', value: fmtINR(totalAmt), icon: <IndianRupee size={20} />, cls: 'purple' },
       ];
     }
-    if (tab === 'budget_actual') {
+    if (tab === 'budget_actual' || tab === 'budget_report') {
       const budgeted  = budgetActual.reduce((s, r) => s + Number(r.budgeted_amount || 0), 0);
       const committed = budgetActual.reduce((s, r) => s + Number(r.committed_amount || 0), 0);
       const consumed  = budgetActual.reduce((s, r) => s + Number(r.consumed_amount || 0), 0);
@@ -334,7 +335,7 @@ export default function Reports() {
             </select>
           </div>
 
-          {(tab === 'all_capex' || tab === 'budget_actual' || tab === 'asset_wise') && (
+          {(tab === 'all_capex' || tab === 'budget_actual' || tab === 'budget_report' || tab === 'asset_wise') && (
             <div className="form-group" style={{ margin: 0, minWidth: '130px' }}>
               <label className="form-label" style={{ fontSize: '11px' }}>Asset Group</label>
               <select className="form-control" value={filters.asset_group} onChange={f('asset_group')}>
@@ -375,7 +376,7 @@ export default function Reports() {
             </>
           )}
 
-          {tab === 'budget_actual' && (
+          {(tab === 'budget_actual' || tab === 'budget_report') && (
             <div className="form-group" style={{ margin: 0, minWidth: '150px' }}>
               <label className="form-label" style={{ fontSize: '11px' }}>Budget Type</label>
               <select className="form-control" value={filters.budget_type} onChange={f('budget_type')}>
@@ -385,7 +386,7 @@ export default function Reports() {
             </div>
           )}
 
-          {(tab === 'all_capex' || tab === 'budget_actual') && (
+          {(tab === 'all_capex' || tab === 'budget_actual' || tab === 'budget_report') && (
             <div className="form-group" style={{ margin: 0, flex: 1, minWidth: '200px' }}>
               <label className="form-label" style={{ fontSize: '11px' }}>Search</label>
               <div className="search-wrap">
@@ -454,6 +455,50 @@ export default function Reports() {
                   ))}
                   {paginatedRows.length === 0 && (
                     <tr><td colSpan={10} style={{ textAlign: 'center', padding: '50px', color: 'var(--text-faint)' }}>No matching CAPEX/OPEX requests found.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            )}
+
+            {tab === 'budget_report' && (
+              <table className="table-premium">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Asset Group</th>
+                    <th>Asset Type</th>
+                    <th>Entity SBU</th>
+                    <th>Entity Broad Function</th>
+                    <th>Entity Location</th>
+                    <th>Budget Description</th>
+                    <th>Budget Type</th>
+                    <th style={{ textAlign: 'right' }}>Budgeted Amount</th>
+                    <th style={{ textAlign: 'right' }}>Committed Amount</th>
+                    <th style={{ textAlign: 'right' }}>Consumed Amount</th>
+                    <th style={{ textAlign: 'right' }}>SAP Actual Amount</th>
+                    <th style={{ textAlign: 'center' }}>Year</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedRows.map((r, idx) => (
+                    <tr key={`${r.id}-${idx}`}>
+                      <td>{((page - 1) * limit) + idx + 1}</td>
+                      <td style={{ fontWeight: 600 }}>{r.asset_group || '—'}</td>
+                      <td>{r.asset_type || 'All Types'}</td>
+                      <td>{r.sbu || 'ALL'}</td>
+                      <td>{r.broad_function || 'ALL'}</td>
+                      <td>{r.location || 'ALL'}</td>
+                      <td style={{ maxWidth: '200px', fontSize: '12px' }}>{r.description || '—'}</td>
+                      <td><span className={`badge ${Number(r.budget_type_id) === 3 ? 'badge-teal' : 'badge-amber'}`} style={{ fontSize: '10px' }}>{r.budget_type}</span></td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtINR(r.budgeted_amount)}</td>
+                      <td style={{ textAlign: 'right' }}>{fmtINR(r.committed_amount)}</td>
+                      <td style={{ textAlign: 'right' }}>{fmtINR(r.consumed_amount)}</td>
+                      <td style={{ textAlign: 'right' }}>{fmtINR(r.sap_actual_amount)}</td>
+                      <td style={{ textAlign: 'center', fontWeight: 700 }}>{r.year}</td>
+                    </tr>
+                  ))}
+                  {paginatedRows.length === 0 && (
+                    <tr><td colSpan={13} style={{ textAlign: 'center', padding: '50px', color: 'var(--text-faint)' }}>No budget report records found for this Calendar Year.</td></tr>
                   )}
                 </tbody>
               </table>

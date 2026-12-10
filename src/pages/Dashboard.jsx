@@ -32,16 +32,28 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { isDark } = useTheme();
   const [data, setData]       = useState(null);
-  const [year, setYear]       = useState(new Date().getFullYear());
+  const [year, setYear]       = useState(null); // null = use active_calendar_year from backend
+  const [activeYear, setActiveYear] = useState(new Date().getFullYear());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
-    api.get(`/reports/dashboard-summary?year=${year}`)
-      .then(r => { if (r.data.success) setData(r.data.data); })
+    const url = year ? `/reports/dashboard-summary?year=${year}` : '/reports/dashboard-summary';
+    api.get(url)
+      .then(r => {
+        if (r.data.success) {
+          setData(r.data.data);
+          if (r.data.data.activeYear) setActiveYear(Number(r.data.data.activeYear));
+          if (!year && r.data.data.year) setYear(Number(r.data.data.year));
+        }
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [year]);
+
+  const currentCalYear = new Date().getFullYear();
+  const maxCalYear = Math.max(activeYear || currentCalYear, currentCalYear + 1);
+  const yearOptions = Array.from({ length: maxCalYear - 2022 }, (_, i) => maxCalYear - i);
 
   const fmt   = n => Number(n || 0).toLocaleString('en-IN');
   const fmtCr = n => `₹${(Number(n || 0) / 1e7).toFixed(2)} Cr`;
@@ -114,8 +126,8 @@ export default function Dashboard() {
             Welcome back, <strong>{user?.name || user?.username}</strong> — {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
           </p>
         </div>
-        <select className="form-control" value={year} onChange={e => setYear(e.target.value)} style={{ width: '110px' }}>
-          {[2026, 2025, 2024, 2023].map(y => <option key={y} value={y}>{y}</option>)}
+        <select className="form-control" value={year || activeYear} onChange={e => setYear(Number(e.target.value))} style={{ width: '165px' }}>
+          {yearOptions.map(y => <option key={y} value={y}>Calendar Year {y}</option>)}
         </select>
       </div>
 
