@@ -129,8 +129,9 @@ export default function NewLocationRequest() {
       toast.error('Please fill all required Location Scope and Asset Classification fields');
       return;
     }
-    if (!form.asset_name || !form.amount_ext_gst || Number(form.amount_ext_gst) <= 0) {
-      toast.error('Please enter Asset Name and a valid Amount');
+    const isOpex = form.request_type === 'OPEX' || Number(form.budget_type) === 3;
+    if (!form.asset_name || (!isOpex && (!form.amount_ext_gst || Number(form.amount_ext_gst) <= 0))) {
+      toast.error(isOpex ? 'Please enter Asset Name' : 'Please enter Asset Name and a valid Amount');
       return;
     }
 
@@ -260,7 +261,14 @@ export default function NewLocationRequest() {
               <label className="form-label">Budget Type *</label>
               <select className="form-control" required value={form.budget_type} onChange={e => {
                 const val = e.target.value;
-                setForm({ ...form, budget_type: val, request_type: Number(val) === 3 ? 'OPEX' : 'CAPEX', budget_allocation_id: '' });
+                const isOpexVal = Number(val) === 3;
+                setForm({
+                  ...form,
+                  budget_type: val,
+                  request_type: isOpexVal ? 'OPEX' : 'CAPEX',
+                  budget_allocation_id: '',
+                  ...(isOpexVal ? { amount_ext_gst: '' } : {})
+                });
               }}>
                 {budgetTypes.map(bt => <option key={bt.id} value={bt.id}>{bt.budget_type}</option>)}
               </select>
@@ -333,8 +341,20 @@ export default function NewLocationRequest() {
               <input type="number" min="1" className="form-control" required value={form.asset_quantity} onChange={e => setForm({ ...form, asset_quantity: e.target.value })} />
             </div>
             <div className="form-group">
-              <label className="form-label">Total Amount (Excl. GST, ₹) *</label>
-              <input type="number" min="1" step="0.01" className="form-control" required value={form.amount_ext_gst} onChange={e => setForm({ ...form, amount_ext_gst: e.target.value })} placeholder="0.00" />
+              <label className="form-label">
+                Total Amount (Excl. GST, ₹){form.request_type !== 'OPEX' && Number(form.budget_type) !== 3 && ' *'}
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                className="form-control"
+                required={form.request_type !== 'OPEX' && Number(form.budget_type) !== 3}
+                disabled={form.request_type === 'OPEX' || Number(form.budget_type) === 3}
+                value={form.request_type === 'OPEX' || Number(form.budget_type) === 3 ? '' : form.amount_ext_gst}
+                onChange={e => setForm({ ...form, amount_ext_gst: e.target.value })}
+                placeholder={form.request_type === 'OPEX' || Number(form.budget_type) === 3 ? 'Not applicable for OPEX' : '0.00'}
+              />
             </div>
           </div>
 

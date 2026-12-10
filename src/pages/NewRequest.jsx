@@ -131,7 +131,14 @@ export default function NewRequest() {
       if (String(form.budget_type) === '2' || derivedReqType === 'OPEX') {
         // Non-Budgeted CAPEX and OPEX do not show or require a pre-allocated budget row during request entry
         setAllocations([]);
-        setForm(f => ({ ...f, budget_allocation_id: '' }));
+        setForm(f => ({
+          ...f,
+          budget_allocation_id: '',
+          ...(derivedReqType === 'OPEX' ? { amount_ext_gst: '' } : {})
+        }));
+        if (derivedReqType === 'OPEX') {
+          setItems(it => it.map(x => ({ ...x, amount_ext_gst: '' })));
+        }
         setBudgetStatus({ checked: false, isOver: false, available: 0, message: '' });
         return;
       }
@@ -389,8 +396,19 @@ export default function NewRequest() {
                   <input className="form-control" type="number" min={1} value={form.asset_quantity} onChange={set('asset_quantity')} required />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Total Cost of Procurement<span style={{ color: 'var(--coral)' }}>*</span></label>
-                  <input className="form-control" type="number" step="0.01" value={form.amount_ext_gst} onChange={set('amount_ext_gst')} required />
+                  <label className="form-label">
+                    Total Cost of Procurement{form.request_type !== 'OPEX' && <span style={{ color: 'var(--coral)' }}>*</span>}
+                  </label>
+                  <input
+                    className="form-control"
+                    type="number"
+                    step="0.01"
+                    value={form.request_type === 'OPEX' ? '' : form.amount_ext_gst}
+                    onChange={set('amount_ext_gst')}
+                    disabled={form.request_type === 'OPEX'}
+                    placeholder={form.request_type === 'OPEX' ? 'Not applicable for OPEX requests' : '0.00'}
+                    required={form.request_type !== 'OPEX'}
+                  />
                 </div>
               </>
             )}
@@ -475,8 +493,19 @@ export default function NewRequest() {
                           <input className="form-control" type="number" min={1} value={item.asset_quantity} onChange={e => setItems(it => it.map((x, j) => j === idx ? { ...x, asset_quantity: e.target.value } : x))} required />
                         </div>
                         <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label className="form-label">Total Cost<span style={{ color: 'var(--coral)' }}>*</span></label>
-                          <input className="form-control" type="number" step="0.01" value={item.amount_ext_gst} onChange={e => setItems(it => it.map((x, j) => j === idx ? { ...x, amount_ext_gst: e.target.value } : x))} required />
+                          <label className="form-label">
+                            Total Cost{form.request_type !== 'OPEX' && <span style={{ color: 'var(--coral)' }}>*</span>}
+                          </label>
+                          <input
+                            className="form-control"
+                            type="number"
+                            step="0.01"
+                            value={form.request_type === 'OPEX' ? '' : item.amount_ext_gst}
+                            onChange={e => setItems(it => it.map((x, j) => j === idx ? { ...x, amount_ext_gst: e.target.value } : x))}
+                            disabled={form.request_type === 'OPEX'}
+                            placeholder={form.request_type === 'OPEX' ? 'N/A for OPEX' : '0.00'}
+                            required={form.request_type !== 'OPEX'}
+                          />
                         </div>
                       </div>
                     </div>
