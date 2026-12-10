@@ -82,6 +82,13 @@ export default function BudgetAllocation() {
   const { isBudgetOwner } = useAuth();
   const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('entities'); // 'entities' (Budget Entity List) | 'budgets' (Budget List)
+  const [selectedEntity, setSelectedEntity] = useState(null); // { id, entity_name } when drilled in from Allocate Budget
+  const [entityList, setEntityList] = useState([]);
+  const [entityLoading, setEntityLoading] = useState(false);
+  const [entitySearch, setEntitySearch] = useState('');
+  const [entityModal, setEntityModal] = useState(null); // { mode: 'add' | 'edit', id?: number }
+  const [entityForm, setEntityForm] = useState({ entity_name: '', sbu_id: '', b_fun_id: '', loc_id: '' });
   const [modal, setModal] = useState(null); // { mode: 'add' | 'edit', id?: number }
   const [bulkModal, setBulkModal] = useState(false);
   const [uploadYear, setUploadYear] = useState(new Date().getFullYear());
@@ -157,6 +164,19 @@ export default function BudgetAllocation() {
     status: 'Active'
   });
 
+  const fetchEntities = useCallback(async (searchVal = '') => {
+    setEntityLoading(true);
+    try {
+      const p = new URLSearchParams({ include_all: '1', search: searchVal.trim() }).toString();
+      const { data } = await api.get(`/superadmin/budget-entities?${p}`);
+      if (data.success) setEntityList(data.data || []);
+    } catch {
+      toast.error('Failed to load Budget Entity List');
+    } finally {
+      setEntityLoading(false);
+    }
+  }, []);
+
   const fetchAllocations = useCallback(async () => {
     setLoading(true);
     try {
@@ -166,7 +186,8 @@ export default function BudgetAllocation() {
         limit,
         search: debouncedSearch.trim(),
         asset_group: groupFilter,
-        budget_type: typeFilter
+        budget_type: typeFilter,
+        ...(selectedEntity?.id ? { budget_entity: selectedEntity.id } : {})
       }).toString();
       const { data } = await api.get(`/superadmin/allocations?${p}`);
       if (data.success) {
@@ -174,11 +195,11 @@ export default function BudgetAllocation() {
         setTotal(data.total || 0);
       }
     } catch {
-      toast.error('Failed to sync allocations');
+      toast.error('Failed to sync Budget List');
     } finally {
       setLoading(false);
     }
-  }, [yearFilter, page, debouncedSearch, groupFilter, typeFilter]);
+  }, [yearFilter, page, debouncedSearch, groupFilter, typeFilter, selectedEntity]);
 
   useEffect(() => {
     const loadMasters = async () => {
@@ -209,8 +230,77 @@ export default function BudgetAllocation() {
 
   useEffect(() => {
     fetchAllocations();
+    fetchEntities(entitySearch);
     loadSettings();
-  }, [fetchAllocations, loadSettings]);
+  }, [fetchAllocations, fetchEntities, loadSettings]);
+
+  useEffect(() => {
+    const t = setTimeout(() => fetchEntities(entitySearch), 300);
+    return () => clearTimeout(t);
+  }, [entitySearch, fetchEntities]);
+
+  const computeEntityName = (sbuId, bfunId, locId) => {
+    const parts = [];
+    const s = sbus.find(x => String(x.id) === String(sbuId));
+    const f = functions.find(x => String(x.id) === String(bfunId));
+    const l = locations.find(x => String(x.id) === String(locId));
+    if (s?.sbu_name) parts.push(s.sbu_name);
+    if (f?.b_func) parts.push(f.b_func);
+    if (l?.location) parts.push(l.location);
+    return parts.join('-');
+  };
+
+  const openEntityModal = (mode, row = null) => {
+    if (mode === 'edit' && row) {
+      setEntityForm({
+        entity_name: row.entity_name || '',
+        sbu_id: row.sbu_id ? String(row.sbu_id) : '',
+        b_fun_id: row.b_fun_id ? String(row.b_fun_id) : '',
+        loc_id: row.loc_id ? String(row.loc_id) : ''
+      });
+      setEntityModal({ mode: 'edit', id: row.id });
+    } else {
+      setEntityForm({ entity_name: '', sbu_id: '', b_fun_id: '', loc_id: '' });
+      setEntityModal({ mode: 'add' });
+    }
+  };
+
+  const handleEntitySave = async (e) => {
+    e.preventDefault();
+    try {
+      const payload = {
+        ...entityForm,
+        entity_name: entityForm.entity_name || computeEntityName(entityForm.sbu_id, entityForm.b_fun_id, entityForm.loc_id) || 'ALL'
+      };
+      if (entityModal.mode === 'add') {
+        const { data } = await api.post('/superadmin/budget-entities', payload);
+        toast.success(data.message || 'Budget entity added successfully!');
+      } else {
+        const { data } = await api.put(`/superadmin/budget-entities/${entityModal.id}`, payload);
+        toast.success(data.message || 'Budget entity updated successfully!');
+      }
+      setEntityModal(null);
+      fetchEntities(entitySearch);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save Budget Entity');
+    }
+  };
+
+  const handleToggleEntity = async (id) => {
+    try {
+      const { data } = await api.put(`/superadmin/budget-entities/${id}/toggle`);
+      toast.success(data.message || 'Status updated');
+      fetchEntities(entitySearch);
+    } catch { toast.error('Status change failed'); }
+  };
+
+  const handleToggleAllocation = async (id) => {
+    try {
+      const { data } = await api.put(`/superadmin/allocations/${id}/toggle`);
+      toast.success(data.message || 'Status updated');
+      fetchAllocations();
+    } catch { toast.error('Status change failed'); }
+  };
 
   const stats = useMemo(() => {
     const totalAmt = allocations.reduce((s, a) => s + Number(a.budgeted_amount || 0), 0);
@@ -223,10 +313,11 @@ export default function BudgetAllocation() {
 
   const openModal = (mode, data = null) => {
     if (mode === 'edit') {
-      setForm({ ...data });
+      setForm({ ...data, procurement: data.procurement || data.procurement_indicator || '' });
     } else {
       setForm({
-        budget_entity: '',
+        budget_entity: selectedEntity?.id ? String(selectedEntity.id) : '',
+        entity_name: selectedEntity?.entity_name || '',
         sbu_id: '',
         bfun_id: '',
         loc_id: '',
@@ -234,6 +325,7 @@ export default function BudgetAllocation() {
         asset_type: '',
         budget_type: '',
         budgeted_amount: '',
+        procurement: '',
         description: '',
         year: yearFilter,
         status: 'Active'
@@ -251,25 +343,27 @@ export default function BudgetAllocation() {
 
       if (modal.mode === 'add') {
         await api.post('/superadmin/allocations', payload);
-        toast.success('Budget allocated successfully');
+        toast.success('Budget added successfully!');
       } else {
         await api.put(`/superadmin/allocations/${modal.id}`, payload);
-        toast.success('Allocation updated');
+        toast.success('Budget updated successfully!');
       }
       setModal(null);
       fetchAllocations();
+      fetchEntities(entitySearch);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Operation failed');
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Mark this allocation as deleted?')) return;
+    if (!window.confirm('Are you sure you want to delete this budget?')) return;
     try {
-      await api.delete(`/superadmin/allocations/${id}`);
-      toast.success('Deleted');
+      const { data } = await api.delete(`/superadmin/allocations/${id}`);
+      toast.success(data.message || 'Budget deleted successfully!');
       fetchAllocations();
-    } catch { toast.error('Delete failed'); }
+      fetchEntities(entitySearch);
+    } catch (err) { toast.error(err.response?.data?.message || 'Delete failed'); }
   };
 
   // ── Bulk CSV Upload Helpers ───────────────────────────────
@@ -530,10 +624,10 @@ export default function BudgetAllocation() {
     <div className="page-content fade-in">
       <div className="page-header">
         <div>
-          <div className="kicker">Financial Planning & Control</div>
-          <h1 className="page-title">Budget Allocation</h1>
+          <div className="kicker">Finance Head · Budget Entity &amp; Allotment</div>
+          <h1 className="page-title">Budget Entity &amp; Budget Allocation</h1>
           <p className="page-subtitle">
-            Finance & CFO Console for allocating and bulk-uploading annual CAPEX / OPEX budgets
+            Manage Budget Entities, allocate CAPEX / OPEX budgets per entity, or bulk upload annual budgets
           </p>
         </div>
         <div className="page-actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -546,10 +640,46 @@ export default function BudgetAllocation() {
           <button className="btn btn-ghost" onClick={() => { setUploadYear(yearFilter); setOverrideYear(false); openBulkModal(); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid var(--primary)', color: 'var(--primary)' }}>
             <Upload size={18} /> Bulk Upload Excel / CSV
           </button>
-          <button className="btn btn-primary btn-lg" onClick={() => openModal('add')} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Plus size={20} /> New Allocation
-          </button>
+          {activeTab === 'entities' ? (
+            <button className="btn btn-primary btn-lg" onClick={() => openEntityModal('add')} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Plus size={20} /> Add Budget Entity
+            </button>
+          ) : (
+            <button className="btn btn-primary btn-lg" onClick={() => openModal('add')} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Plus size={20} /> Add Budget
+            </button>
+          )}
         </div>
+      </div>
+
+      {/* Legacy GCARS Sub-Navigation Tabs: Budget Entity List | Budget List */}
+      <div style={{ display: 'flex', gap: 0, marginBottom: '20px', borderBottom: '2px solid var(--border)' }}>
+        <button
+          type="button"
+          onClick={() => { setActiveTab('entities'); setSelectedEntity(null); }}
+          style={{
+            padding: '10px 22px', fontSize: '13.5px', fontWeight: 700,
+            background: 'transparent', border: 'none', cursor: 'pointer',
+            borderBottom: activeTab === 'entities' ? '3px solid var(--primary)' : '3px solid transparent',
+            color: activeTab === 'entities' ? 'var(--primary)' : 'var(--text-muted)',
+            marginBottom: '-2px'
+          }}
+        >
+          Budget Entity List ({entityList.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('budgets')}
+          style={{
+            padding: '10px 22px', fontSize: '13.5px', fontWeight: 700,
+            background: 'transparent', border: 'none', cursor: 'pointer',
+            borderBottom: activeTab === 'budgets' ? '3px solid var(--teal)' : '3px solid transparent',
+            color: activeTab === 'budgets' ? 'var(--teal)' : 'var(--text-muted)',
+            marginBottom: '-2px'
+          }}
+        >
+          Budget List {selectedEntity ? `— ${selectedEntity.entity_name}` : `(All Entities · ${total})`}
+        </button>
       </div>
 
       {/* IT Review Toggle — Exclusive for Budget Owners */}
@@ -618,6 +748,125 @@ export default function BudgetAllocation() {
           <div className="stat-label">Budget Utilization</div>
         </div>
       </div>
+
+      {/* TAB 1: BUDGET ENTITY LIST (matches legacy list-budgetentity.blade.php) */}
+      {activeTab === 'entities' && (
+        <>
+          <div className="card" style={{ marginBottom: '20px', padding: '14px 16px', display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="search-wrap" style={{ maxWidth: '300px', flex: 1 }}>
+              <input
+                type="text"
+                className="search-input"
+                placeholder="Search Entity Name, SBU, Broad Function, Location..."
+                value={entitySearch}
+                onChange={e => setEntitySearch(e.target.value)}
+              />
+            </div>
+            <div style={{ flex: 1 }} />
+            <div className="badge badge-muted">{entityList.length} Budget Entities</div>
+          </div>
+
+          {entityLoading ? (
+            <TableSkeleton rows={8} cols={8} />
+          ) : (
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div className="table-wrap horizontal-scroll">
+                <table className="table-premium">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '60px' }}>Sl No</th>
+                      <th style={{ width: '210px' }}>Action</th>
+                      <th style={{ textAlign: 'center', width: '100px' }}>Status</th>
+                      <th>Entity Name</th>
+                      <th>SBU</th>
+                      <th>Broad Function</th>
+                      <th>Location</th>
+                      <th style={{ textAlign: 'right' }}>Active Budgets</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entityList.map((ent, idx) => (
+                      <tr key={ent.id}>
+                        <td style={{ color: 'var(--text-faint)' }}>{idx + 1}</td>
+                        <td>
+                          {ent.status === 'Active' ? (
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              <button
+                                className="btn btn-primary btn-sm"
+                                style={{ fontSize: '11.5px', padding: '4px 10px' }}
+                                onClick={() => {
+                                  setSelectedEntity({ id: ent.id, entity_name: ent.entity_name });
+                                  setPage(1);
+                                  setActiveTab('budgets');
+                                }}
+                              >
+                                Allocate Budget
+                              </button>
+                              <button
+                                className="btn btn-ghost btn-sm"
+                                style={{ fontSize: '11.5px', padding: '4px 10px', border: '1px solid var(--border)' }}
+                                onClick={() => openEntityModal('edit', ent)}
+                              >
+                                EDIT
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '11px', color: 'var(--text-faint)' }}>Inactive</span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleEntity(ent.id)}
+                            className={`badge ${ent.status === 'Active' ? 'badge-success' : 'badge-muted'}`}
+                            style={{ cursor: 'pointer', border: 'none', fontSize: '10.5px' }}
+                            title="Click to toggle Active / Inactive"
+                          >
+                            {ent.status}
+                          </button>
+                        </td>
+                        <td style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{ent.entity_name}</td>
+                        <td>{ent.sbu_name || 'ALL'}</td>
+                        <td>{ent.b_fun_name || 'ALL'}</td>
+                        <td>{ent.loc_name || 'ALL'}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ fontWeight: 700 }}>₹{Number(ent.total_budgeted || 0).toLocaleString('en-IN')}</div>
+                          <div style={{ fontSize: '11px', color: 'var(--text-faint)' }}>{ent.allocation_count || 0} row(s)</div>
+                        </td>
+                      </tr>
+                    ))}
+                    {entityList.length === 0 && (
+                      <tr>
+                        <td colSpan={8} style={{ textAlign: 'center', padding: '60px', color: 'var(--text-faint)' }}>
+                          No Budget Entities found. Click <strong>Add Budget Entity</strong> to create one.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* TAB 2: BUDGET LIST (matches legacy list-capex-allocation.blade.php) */}
+      {activeTab === 'budgets' && (
+        <>
+          {selectedEntity && (
+            <div className="card" style={{ marginBottom: '16px', padding: '12px 18px', background: 'rgba(13,148,136,0.08)', border: '1px solid rgba(13,148,136,0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ fontSize: '13.5px' }}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ padding: '2px 8px', marginRight: '8px' }} onClick={() => { setActiveTab('entities'); setSelectedEntity(null); }}>
+                  ← Budget Entity List
+                </button>
+                <span style={{ color: 'var(--text-muted)' }}>Budget List for Entity:</span>{' '}
+                <strong style={{ color: 'var(--teal)' }}>{selectedEntity.entity_name}</strong>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSelectedEntity(null); setPage(1); }}>
+                Show All Entities
+              </button>
+            </div>
+          )}
 
       {/* Filter & Search Bar */}
       <div className="card" style={{ marginBottom: '24px', padding: '16px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -688,77 +937,76 @@ export default function BudgetAllocation() {
             <table className="table-premium">
               <thead>
                 <tr>
-                  <th>Budget Entity</th>
-                  <th>Asset Scope</th>
+                  <th style={{ width: '52px' }}>Sl No</th>
+                  <th style={{ textAlign: 'center', width: '90px' }}>Status</th>
+                  <th style={{ width: '110px' }}>Action</th>
+                  <th>Entity Name</th>
+                  <th>Asset Group</th>
+                  <th>Asset Type</th>
                   <th>Budget Type</th>
-                  <th style={{ textAlign: 'right' }}>Allocated</th>
-                  <th style={{ textAlign: 'right' }}>Committed</th>
-                  <th style={{ textAlign: 'right' }}>Consumed</th>
-                  <th style={{ textAlign: 'center' }}>Status</th>
-                  <th style={{ width: '100px' }}></th>
+                  <th style={{ textAlign: 'right' }}>Allocation (Rs)</th>
+                  <th style={{ textAlign: 'right' }}>Committed / Consumed</th>
+                  <th style={{ textAlign: 'center' }}>Year</th>
                 </tr>
               </thead>
               <tbody>
-                {allocations.map(a => {
+                {allocations.map((a, idx) => {
                   const allocAmt = Number(a.budgeted_amount || 0);
                   const utilPct = allocAmt > 0
                     ? (((Number(a.budget_amount_consumed || 0) + Number(a.committed_amount || 0)) / allocAmt) * 100).toFixed(1)
                     : '0.0';
                   return (
                     <tr key={a.id}>
-                      <td>
-                        <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text-primary)' }}>{a.entity_name || 'Global'}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-faint)', marginTop: '2px' }}>ID: ALLOC-{a.id.toString().padStart(4, '0')}</div>
+                      <td style={{ color: 'var(--text-faint)' }}>{((page - 1) * limit) + idx + 1}</td>
+                      <td style={{ textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAllocation(a.id)}
+                          className={`badge ${a.status === 'Active' ? 'badge-success' : 'badge-muted'}`}
+                          style={{ cursor: 'pointer', border: 'none', fontSize: '10px' }}
+                          title="Click to toggle Active / Inactive"
+                        >
+                          {a.status}
+                        </button>
                       </td>
                       <td>
-                        <div style={{ fontSize: '12.5px', fontWeight: 600 }}>{a.asset_group_name || 'All Groups'}</div>
-                        {a.asset_type_name && (
-                          <div style={{ fontSize: '11px', color: 'var(--primary-l)', marginTop: '1px' }}>↳ {a.asset_type_name}</div>
-                        )}
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <button className="btn btn-ghost btn-sm" style={{ fontSize: '11px', padding: '3px 8px', border: '1px solid var(--border)' }} onClick={() => openModal('edit', a)} title="Edit">EDIT</button>
+                          <button className="btn btn-ghost btn-icon" style={{ color: 'var(--coral)' }} onClick={() => handleDelete(a.id)} title="Delete"><Trash2 size={14} /></button>
+                        </div>
                       </td>
+                      <td>
+                        <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>{a.entity_name || 'Global'}</div>
+                        <div style={{ fontSize: '10.5px', color: 'var(--text-faint)' }}>ID: ALLOC-{a.id.toString().padStart(4, '0')}</div>
+                      </td>
+                      <td style={{ fontWeight: 600, fontSize: '12.5px' }}>{a.asset_group_name || 'All Groups'}</td>
+                      <td style={{ fontSize: '12.5px' }}>{a.asset_type_name || 'All Types'}</td>
                       <td>
                         <span className={`badge ${(a.budget_type_name || '').includes('CAPEX') ? 'badge-amber' : 'badge-teal'}`}>
                           {a.budget_type_name}
                         </span>
                       </td>
-                      <td style={{ textAlign: 'right', fontWeight: 800, color: 'var(--text-primary)', fontSize: '14px' }}>
+                      <td style={{ textAlign: 'right', fontWeight: 800, color: 'var(--text-primary)', fontSize: '13.5px' }}>
                         ₹{allocAmt.toLocaleString('en-IN')}
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: '12px', fontWeight: 600, color: Number(a.committed_amount) > 0 ? 'var(--text-secondary)' : 'var(--text-faint)' }}>
-                          ₹{Number(a.committed_amount || 0).toLocaleString('en-IN')}
+                        <div style={{ fontSize: '11.5px', fontWeight: 600 }}>
+                          Cmt: ₹{Number(a.committed_amount || 0).toLocaleString('en-IN')} · Cns: ₹{Number(a.budget_amount_consumed || 0).toLocaleString('en-IN')}
                         </div>
+                        <div style={{ fontSize: '10px', color: 'var(--text-faint)' }}>{utilPct}% utilized</div>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: '12px', fontWeight: 600, color: Number(a.budget_amount_consumed) > allocAmt ? 'var(--coral)' : 'inherit' }}>
-                          ₹{Number(a.budget_amount_consumed || 0).toLocaleString('en-IN')}
-                        </div>
-                        <div style={{ fontSize: '10px', color: 'var(--text-faint)', marginTop: '2px' }}>
-                          {utilPct}% utilized
-                        </div>
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        <span className={`badge ${a.status === 'Active' ? 'badge-success' : 'badge-muted'}`} style={{ fontSize: '10px' }}>
-                          {a.status}
-                        </span>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '4px', justifyContent: 'flex-end' }}>
-                          <button className="btn btn-ghost btn-icon" onClick={() => openModal('edit', a)} title="Edit"><Edit size={14} /></button>
-                          <button className="btn btn-ghost btn-icon" style={{ color: 'var(--coral)' }} onClick={() => handleDelete(a.id)} title="Delete"><Trash2 size={14} /></button>
-                        </div>
-                      </td>
+                      <td style={{ textAlign: 'center', fontWeight: 700 }}>{a.year}</td>
                     </tr>
                   );
                 })}
                 {allocations.length === 0 && (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: 'center', padding: '80px', color: 'var(--text-faint)' }}>
+                    <td colSpan={10} style={{ textAlign: 'center', padding: '80px', color: 'var(--text-faint)' }}>
                       <div style={{ fontSize: '40px', marginBottom: '16px', display: 'flex', justifyContent: 'center', opacity: 0.2 }}>
                         <Search size={48} />
                       </div>
-                      <div style={{ fontSize: '15px', fontWeight: 600 }}>No allocations found</div>
-                      <div style={{ fontSize: '13px' }}>Try adjusting your filters, changing fiscal year, or uploading a budget CSV</div>
+                      <div style={{ fontSize: '15px', fontWeight: 600 }}>No budgets found</div>
+                      <div style={{ fontSize: '13px' }}>Click <strong>Add Budget</strong> or upload an Excel/CSV template</div>
                     </td>
                   </tr>
                 )}
@@ -783,22 +1031,95 @@ export default function BudgetAllocation() {
           </div>
         </div>
       )}
+        </>
+      )}
 
-      {/* Single Add/Edit Allocation Modal */}
+      {/* Add / Edit Budget Entity Modal (matches legacy add-budgetentity.blade.php) */}
+      {entityModal && (
+        <div className="modal-overlay" onClick={() => setEntityModal(null)}>
+          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '520px', width: '95%' }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0 }}>{entityModal.mode === 'add' ? 'Budget Entity Add' : 'Edit Budget Entity'}</h3>
+              <button className="btn btn-ghost btn-icon" onClick={() => setEntityModal(null)}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleEntitySave}>
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div className="form-group">
+                  <label className="form-label">Budget Entity</label>
+                  <input className="form-control" value={entityForm.entity_name} readOnly placeholder="Auto-generated from SBU - Broad Function - Location" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">SBU</label>
+                  <select
+                    className="form-control"
+                    value={entityForm.sbu_id}
+                    onChange={e => {
+                      const v = e.target.value;
+                      setEntityForm(f => ({ ...f, sbu_id: v, entity_name: computeEntityName(v, f.b_fun_id, f.loc_id) }));
+                    }}
+                  >
+                    <option value="">---Select (ALL)---</option>
+                    {sbus.map(s => <option key={s.id} value={s.id}>{s.sbu_name}</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Broad Function</label>
+                  <select
+                    className="form-control"
+                    value={entityForm.b_fun_id}
+                    onChange={e => {
+                      const v = e.target.value;
+                      setEntityForm(f => ({ ...f, b_fun_id: v, entity_name: computeEntityName(f.sbu_id, v, f.loc_id) }));
+                    }}
+                  >
+                    <option value="">---Select (ALL)---</option>
+                    {functions.map(fn => <option key={fn.id} value={fn.id}>{fn.b_func}</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Location <small>(Optional)</small></label>
+                  <select
+                    className="form-control"
+                    value={entityForm.loc_id}
+                    onChange={e => {
+                      const v = e.target.value;
+                      setEntityForm(f => ({ ...f, loc_id: v, entity_name: computeEntityName(f.sbu_id, f.b_fun_id, v) }));
+                    }}
+                  >
+                    <option value="">---Select (ALL Locations)---</option>
+                    {locations.map(l => <option key={l.id} value={l.id}>{l.location}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="modal-footer" style={{ background: 'var(--bg-hover)', borderTopColor: 'var(--border)' }}>
+                <button type="button" className="btn btn-ghost" onClick={() => setEntityModal(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Submit</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Single Add/Edit Budget Modal (matches legacy add-capex-allocation.blade.php) */}
       {modal && (
         <div className="modal-overlay" onClick={() => setModal(null)}>
-          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '520px', width: '95%' }}>
             <div className="modal-header">
               <div>
-                <h3 style={{ margin: 0 }}>{modal.mode === 'add' ? 'New Budget Allocation' : 'Modify Allocation'}</h3>
-                <div style={{ fontSize: '12px', color: 'var(--text-faint)', marginTop: '4px' }}>Fiscal Year: {yearFilter}</div>
+                <h3 style={{ margin: 0 }}>{modal.mode === 'add' ? 'Add Budget' : 'Edit Budget'}</h3>
+                <div style={{ fontSize: '12px', color: 'var(--text-faint)', marginTop: '4px' }}>Year: {form.year || yearFilter}</div>
               </div>
               <button className="btn btn-ghost btn-icon" onClick={() => setModal(null)}><X size={20} /></button>
             </div>
 
             <form onSubmit={handleSubmit}>
-              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                {modal.mode === 'add' ? (
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {modal.mode === 'add' && selectedEntity ? (
+                  <div className="form-group">
+                    <label className="form-label">Budget Entity</label>
+                    <input className="form-control" value={selectedEntity.entity_name} readOnly />
+                  </div>
+                ) : modal.mode === 'add' ? (
                   <>
                     <div className="form-group">
                       <label className="form-label">SBU</label>
@@ -871,40 +1192,67 @@ export default function BudgetAllocation() {
                   </div>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Specific Asset Type <small>(Optional)</small></label>
-                  <select
-                    className="form-control"
-                    value={form.asset_type || ''}
-                    onChange={e => setForm({ ...form, asset_type: e.target.value })}
-                    disabled={modal.mode === 'edit'}
-                  >
-                    <option value="">All Types (Broad Allocation)</option>
-                    {assetTypes.filter(t => !form.asset_group || String(t.asset_group) === String(form.asset_group)).map(at => (
-                      <option key={at.id} value={at.id}>{at.asset_name}</option>
-                    ))}
-                  </select>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label className="form-label">Asset Type <small>(Optional)</small></label>
+                    <select
+                      className="form-control"
+                      value={form.asset_type || ''}
+                      onChange={e => {
+                        const val = e.target.value;
+                        const found = assetTypes.find(t => String(t.id) === String(val));
+                        setForm({ ...form, asset_type: val, procurement: found?.procurement_indicator || '' });
+                      }}
+                      disabled={modal.mode === 'edit'}
+                    >
+                      <option value="">All Types (Broad Allocation)</option>
+                      {assetTypes.filter(t => !form.asset_group || String(t.asset_group) === String(form.asset_group)).map(at => (
+                        <option key={at.id} value={at.id}>{at.asset_name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">Procurement Indicator</label>
+                    <input
+                      className="form-control"
+                      value={form.procurement || ''}
+                      readOnly
+                      placeholder="Auto-filled from Asset Type"
+                    />
+                  </div>
                 </div>
 
-                <div className="form-group" style={{ padding: '16px', background: 'var(--bg-2)', borderRadius: '12px' }}>
-                  <label className="form-label" style={{ color: 'var(--primary)', fontWeight: 700 }}>Allocation Amount (₹)</label>
-                  <input
-                    type="number"
-                    className="form-control"
-                    style={{ fontSize: '22px', fontWeight: 800, height: '56px', background: 'var(--bg-card)', border: '2px solid var(--border)' }}
-                    placeholder="0.00"
-                    value={form.budgeted_amount}
-                    onChange={e => setForm({ ...form, budgeted_amount: e.target.value })}
-                    required
-                    min="0"
-                  />
-                  <div style={{ fontSize: '11px', color: 'var(--text-faint)', marginTop: '8px' }}>
-                    This amount will be reserved for this entity and category.
+                <div className="form-row">
+                  <div className="form-group">
+                    <label className="form-label" style={{ color: 'var(--primary)', fontWeight: 700 }}>Budget Amount (₹) *</label>
+                    <input
+                      type="number"
+                      className="form-control"
+                      style={{ fontSize: '18px', fontWeight: 800, height: '46px' }}
+                      placeholder="0.00"
+                      value={form.budgeted_amount}
+                      onChange={e => setForm({ ...form, budgeted_amount: e.target.value })}
+                      required
+                      min="0"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Year *</label>
+                    <select
+                      className="form-control"
+                      value={form.year || yearFilter}
+                      onChange={e => setForm({ ...form, year: Number(e.target.value) })}
+                      disabled={modal.mode === 'edit'}
+                      required
+                    >
+                      {years.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
                   </div>
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Description / Remarks</label>
+                  <label className="form-label">Budget Description</label>
                   <textarea
                     className="form-control"
                     placeholder="Provide context for this allocation..."
