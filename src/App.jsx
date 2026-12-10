@@ -53,6 +53,22 @@ function CFORoute({ children }) {
   return children;
 }
 
+function FinanceHeadRoute({ children }) {
+  const { user, ready, isFinanceHead } = useAuth();
+  if (!ready) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!isFinanceHead()) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+function LocationUserRoute({ children }) {
+  const { user, ready, isLocationUser } = useAuth();
+  if (!ready) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!isLocationUser()) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
 function MasterRoute({ children }) {
   const { type } = useParams();
   const { user, ready, isSuperAdmin, isCFO } = useAuth();
@@ -78,7 +94,7 @@ function AppRoutes() {
       <Route path="/approvals"    element={<PrivateRoute><Layout><Requests defaultView="to_approve" /></Layout></PrivateRoute>} />
       <Route path="/requests/new" element={<PrivateRoute><Layout><NewRequest /></Layout></PrivateRoute>} />
       <Route path="/requests/bulk-new" element={<PrivateRoute><Layout><NewBulkRequest /></Layout></PrivateRoute>} />
-      <Route path="/requests/location-new" element={<PrivateRoute><Layout><NewLocationRequest /></Layout></PrivateRoute>} />
+      <Route path="/requests/location-new" element={<LocationUserRoute><Layout><NewLocationRequest /></Layout></LocationUserRoute>} />
       <Route path="/requests/:id" element={<PrivateRoute><Layout><RequestDetail /></Layout></PrivateRoute>} />
       <Route path="/history"      element={<PrivateRoute><Layout><History /></Layout></PrivateRoute>} />
       <Route path="/reports"      element={<PrivateRoute><Layout><Reports /></Layout></PrivateRoute>} />
@@ -88,7 +104,7 @@ function AppRoutes() {
       <Route path="/budget-mapping"   element={<CFORoute><Layout><BudgetMapping /></Layout></CFORoute>} />
       <Route path="/budget-mapping/new"   element={<CFORoute><Layout><MappingForm /></Layout></CFORoute>} />
       <Route path="/budget-mapping/edit/:id" element={<CFORoute><Layout><MappingForm /></Layout></CFORoute>} />
-      <Route path="/budget-allocation" element={<CFORoute><Layout><BudgetAllocation /></Layout></CFORoute>} />
+      <Route path="/budget-allocation" element={<FinanceHeadRoute><Layout><BudgetAllocation /></Layout></FinanceHeadRoute>} />
       <Route path="/quarterly-budgets" element={<CFORoute><Layout><QuarterlyBudgets /></Layout></CFORoute>} />
       <Route path="/masters/:type" element={<MasterRoute><Layout><Masters /></Layout></MasterRoute>} />
       <Route path="/masters/:type/new" element={<MasterRoute><Layout><MasterForm /></Layout></MasterRoute>} />

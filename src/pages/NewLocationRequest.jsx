@@ -175,11 +175,36 @@ export default function NewLocationRequest() {
         </button>
       </div>
 
-      {/* Requester Banner */}
-      <div className="card" style={{ padding: '16px 20px', marginBottom: '20px', background: 'var(--bg-2)', display: 'flex', gap: '24px', flexWrap: 'wrap', fontSize: '13px' }}>
-        <div><span style={{ color: 'var(--text-faint)' }}>Requester:</span> <strong>{user?.name || user?.username}</strong> ({user?.emp_no})</div>
-        <div><span style={{ color: 'var(--text-faint)' }}>Home SBU:</span> <strong>{user?.sbu || '—'}</strong></div>
-        <div><span style={{ color: 'var(--text-faint)' }}>Home Location:</span> <strong>{user?.location || '—'}</strong></div>
+      {/* My Details Card (matching legacy Generate Location Capex Request) */}
+      <div className="card" style={{ padding: '20px 24px', marginBottom: '20px' }}>
+        <h3 style={{ marginTop: 0, marginBottom: '16px', fontSize: '15px', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-primary)' }}>
+          My Details
+        </h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px 24px' }}>
+          {[
+            { label: 'Company Code', value: user?.compcode },
+            { label: 'Designation', value: user?.desg },
+            { label: 'Employee Code', value: user?.emp_no },
+            { label: 'Supervisor Name', value: user?.supervisor_name },
+            { label: 'Employee Name', value: user?.name || user?.username },
+            { label: 'Territory', value: user?.territory },
+            { label: 'Grade', value: user?.grade },
+          ].map((item, idx) => (
+            <div key={idx} style={{
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+              padding: '10px 14px', borderRadius: '10px',
+              background: 'var(--bg-2)', border: '1px solid var(--border)'
+            }}>
+              <span style={{ fontSize: '12.5px', color: 'var(--text-muted)', fontWeight: 500 }}>{item.label}</span>
+              <span style={{
+                fontSize: '12px', fontWeight: 700, padding: '3px 10px', borderRadius: '999px',
+                background: 'var(--primary-bg)', color: 'var(--primary)', border: '1px solid var(--primary-border)'
+              }}>
+                {item.value || '—'}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>

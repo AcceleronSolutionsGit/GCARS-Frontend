@@ -80,7 +80,7 @@ const SW  = 256; // --sidebar-w
 const SWC = 64;  // --sidebar-w-collapsed
 
 export default function Layout({ children }) {
-  const { user, logout, isSuperAdmin, isCFO, isBudgetOwner } = useAuth();
+  const { user, logout, isSuperAdmin, isCFO, isBudgetOwner, isLocationUser, isFinanceHead } = useAuth();
   const { toggle: toggleTheme, isDark } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -201,23 +201,25 @@ export default function Layout({ children }) {
                  <span className="nav-link-label">Bulk Request</span>
               </NavLink>
             )}
-            {(isSuperAdmin() || user?.roles?.some(r => ['request_location', 'loc_user', 'location_user'].includes(String(r).toLowerCase())) || user?.permissions?.includes('raise_location_request')) && (
+            {isLocationUser() && (
               <NavLink to="/requests/location-new" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
                  <span className="nav-icon"><Map size={18} /></span>
-                 <span className="nav-link-label">Location Request</span>
+                 <span className="nav-link-label">Generate Location Request</span>
               </NavLink>
             )}
           </div>
 
-          {(isSuperAdmin() || isCFO() || isBudgetOwner()) && (
+          {(isSuperAdmin() || isCFO() || isBudgetOwner() || isFinanceHead()) && (
             <div className="nav-group" style={{ marginTop: '6px' }}>
               <div className="nav-group-label">Financial & Admin</div>
               {ADMIN_ITEMS.filter(item => {
+                // Budget Allocation is strictly Finance Head ONLY (not even Admin or SuperAdmin)
+                if (item.to === '/budget-allocation') return isFinanceHead();
                 if (isSuperAdmin()) return true;
                 if (isCFO()) {
-                  return item.to === '/budget-allocation' || item.to === '/quarterly-budgets' || item.to === '/budget-mapping';
+                  return item.to === '/quarterly-budgets' || item.to === '/budget-mapping';
                 }
-                return item.to === '/budget-allocation' || item.to === '/quarterly-budgets';
+                return item.to === '/quarterly-budgets';
               }).map(item => (
                 <NavLink
                   key={item.to} to={item.to} end={item.end}
