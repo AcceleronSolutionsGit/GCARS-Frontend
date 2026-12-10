@@ -875,7 +875,7 @@ export default function BudgetAllocation() {
       {/* Filter & Search Bar */}
       <div className="card" style={{ marginBottom: '24px', padding: '16px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Fiscal Year</div>
+          <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Calendar Year</div>
           <select
             style={{ width: '120px', fontWeight: 600 }}
             className="form-control"
@@ -1444,25 +1444,21 @@ export default function BudgetAllocation() {
             <form onSubmit={handleCopyYearSubmit}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
-                  Roll over all active budget allocations from a source year into a new calendar year with zeroed consumption/commitments. Existing rows in the target year are preserved.
+                  Initializes all active budget entries from the source Calendar Year into the new Calendar Year with <strong>₹0</strong> allocated, committed, and consumed amounts — ready for Finance Head to enter or bulk-upload the new year&apos;s budgets. Existing entries in the target Calendar Year are preserved.
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
                   <div className="form-group">
-                    <label className="form-label">Copy From Year</label>
+                    <label className="form-label">Source Calendar Year</label>
                     <select className="form-control" value={copySourceYear} onChange={e => setCopySourceYear(Number(e.target.value))}>
-                      {years.map(y => <option key={y} value={y}>{y}</option>)}
+                      {years.map(y => <option key={y} value={y}>Calendar Year {y}</option>)}
                     </select>
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Target New Year</label>
+                    <label className="form-label">Target New Calendar Year</label>
                     <select className="form-control" value={copyTargetYear} onChange={e => setCopyTargetYear(Number(e.target.value))}>
-                      {years.map(y => <option key={y} value={y}>{y}</option>)}
+                      {years.map(y => <option key={y} value={y}>Calendar Year {y}</option>)}
                     </select>
                   </div>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Optional Budget Adjustment (%)</label>
-                  <input type="number" step="0.5" className="form-control" value={copyAdjPct} onChange={e => setCopyAdjPct(e.target.value)} placeholder="0 (exact copy), 10 (+10%)" />
                 </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
