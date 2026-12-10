@@ -202,10 +202,16 @@ export default function RequestDetail() {
   if (!request) return <div className="page-content"><div className="card empty-state"><h3>Request not found</h3></div></div>;
   
   const track = request.track || [];
-  const userRoles = [user?.user_type, ...(user?.roles || [])];
-  const canApprove = (String(request.active_approver_emp_no) === String(user?.emp_no) || userRoles.includes(request.active_approver)) && ['Pending','Initiated'].includes(request.status);
   const isAdmin = ['admin', 'superadmin', 'super_admin'].includes(user?.user_type) || user?.roles?.some(r => ['admin', 'superadmin', 'super_admin'].includes(r));
+  const userRolesLower = [user?.user_type, ...(user?.roles || [])].filter(Boolean).map(r => String(r).toLowerCase());
+  if (userRolesLower.includes('it_head') && !userRolesLower.includes('it_admin')) userRolesLower.push('it_admin');
+  const hasAssignedApprover = request.active_approver_emp_no && String(request.active_approver_emp_no).trim() !== '';
+  const isAssignedApprover = hasAssignedApprover
+    ? String(request.active_approver_emp_no) === String(user?.emp_no)
+    : userRolesLower.includes(String(request.active_approver || '').toLowerCase());
+  const canApprove = (isAdmin || isAssignedApprover) && ['Pending', 'Initiated', 'IN PROGRESS'].includes(request.status);
   const canDelete = request.status !== 'Approved' && (String(request.emp_no) === String(user?.emp_no) || isAdmin);
+  const availBudget = request.available_budget_info;
   
   const isITAsset = request?.asset_group_name?.toUpperCase().includes('IT') || request?.asset_type_display?.toUpperCase().includes('IT');
   const isBudgetOwnerIT = request?.active_approver === 'budget_owner' && isITAsset;
@@ -303,17 +309,38 @@ export default function RequestDetail() {
             </div>
           )}
 
+          {/* Location Request Target Scope */}
+          {request.is_loc_request === 'Y' && (
+            <div className="card" style={{ padding: '24px', background: 'rgba(59,130,246,0.06)', borderColor: 'rgba(59,130,246,0.25)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+                 <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3b82f6' }}><MapPin size={18} /></div>
+                 <h3 style={{ margin: 0, fontSize: '16px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#3b82f6' }}>Location Request Target Scope</h3>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '18px' }}>
+                <InfoRow label="Target SBU" value={request.loc_sbu_name || request.loc_sbu} accent />
+                <InfoRow label="Broad Function" value={request.loc_bfun_name || request.lcc_bfn} accent />
+                <InfoRow label="Target Location" value={request.loc_location_name || request.loc_location} accent />
+                <InfoRow label="Plant" value={request.loc_plant} />
+              </div>
+            </div>
+          )}
+
           {/* Asset & Technical Details */}
           <div className="card" style={{ padding: '24px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '24px' }}>
-               <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(13,148,136,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--teal)' }}><Package size={18} /></div>
-               <h3 style={{ margin: 0, fontSize: '16px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Acquisition Scope</h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                 <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(13,148,136,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--teal)' }}><Package size={18} /></div>
+                 <h3 style={{ margin: 0, fontSize: '16px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Acquisition Scope & Entered Details</h3>
+              </div>
+              {request.is_multi_asset ? (
+                <span className="badge badge-teal" style={{ fontSize: '10px' }}>MULTI-ASSET ({(request.items || []).length} ITEMS)</span>
+              ) : null}
             </div>
 
-            {!request.is_multi_asset ? (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+            {!request.is_multi_asset || (request.items || []).length === 0 ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                 <div style={{ gridColumn: 'span 2' }}>
-                  <InfoRow label="Primary Asset" value={request.asset_name} accent />
+                  <InfoRow label="Primary Asset Name" value={request.asset_name} accent />
                 </div>
                 <InfoRow label="Asset Group" value={request.asset_group_name} />
                 <div>
@@ -331,7 +358,7 @@ export default function RequestDetail() {
                     )}
                   </div>
                   {!isEditingAssetType ? (
-                    <div style={{ fontWeight: 600, fontSize: '14px', marginTop: '4px' }}>{request.asset_type_display}</div>
+                    <div style={{ fontWeight: 600, fontSize: '14px', marginTop: '4px' }}>{request.asset_type_display || '—'}</div>
                   ) : (
                     <div style={{ marginTop: '6px', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                       <select 
@@ -364,34 +391,60 @@ export default function RequestDetail() {
                     </div>
                   )}
                 </div>
+                <InfoRow label="Manufacturer / Brand" value={request.manufacturer} />
+                <InfoRow label="Procurement Basis" value={request.procurement?.toUpperCase()} />
+                <InfoRow label="Quantity Required" value={`${request.asset_quantity || 1} Units`} />
+                <InfoRow label="Cost Centre" value={request.costcentre} />
                 <div style={{ gridColumn: 'span 2' }}>
-                  <InfoRow label="Full Description" value={request.asset_description} />
+                  <InfoRow label="Full Description / Specifications" value={request.asset_description} />
                   <div style={{ height: '1px', background: 'var(--border-2)', margin: '12px 0' }} />
                   <InfoRow label="Business Justification" value={request.asset_justification} />
                 </div>
-                <InfoRow label="Quantity Required" value={`${request.asset_quantity} Units`} />
-                <InfoRow label="Procurement Basis" value={request.procurement?.toUpperCase()} />
               </div>
             ) : (
               <div style={{ marginBottom: '20px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
+                  <div style={{ gridColumn: 'span 2' }}>
+                    <InfoRow label="Requested Assets Summary" value={request.asset_name} accent />
+                  </div>
+                  <InfoRow label="Manufacturer / Brand" value={request.manufacturer} />
+                  <InfoRow label="Cost Centre" value={request.costcentre} />
+                  <InfoRow label="Total Quantity" value={`${request.asset_quantity || (request.items || []).reduce((s, i) => s + Number(i.asset_quantity || 1), 0)} Units`} />
+                  <InfoRow label="Procurement Basis" value={request.procurement?.toUpperCase()} />
+                  {request.asset_justification && (
+                    <div style={{ gridColumn: 'span 2' }}>
+                      <InfoRow label="Business Justification" value={request.asset_justification} />
+                    </div>
+                  )}
+                </div>
+
                 <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--primary)', marginBottom: '12px' }}>MULTI-ITEM SCHEDULE</div>
                 <div className="table-wrap" style={{ borderRadius: '12px', border: '1px solid var(--border)' }}>
                   <table style={{ fontSize: '13px' }}>
                     <thead style={{ background: 'var(--bg-2)' }}>
                       <tr>
-                        <th style={{ padding: '12px 16px' }}>Item Details</th>
+                        <th style={{ padding: '12px 16px' }}>#</th>
+                        <th style={{ padding: '12px 16px' }}>Asset Name & Specs</th>
+                        <th>Asset Type / Group</th>
+                        <th>Basis</th>
                         <th style={{ textAlign: 'center' }}>Qty</th>
-                        <th style={{ textAlign: 'right', padding: '12px 16px' }}>Assessment</th>
+                        <th style={{ textAlign: 'right', padding: '12px 16px' }}>Amount (Excl. GST)</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(request.items || []).map((it, idx) => (
                         <tr key={idx}>
+                          <td style={{ padding: '12px 16px', color: 'var(--text-faint)' }}>{idx + 1}</td>
                           <td style={{ padding: '12px 16px' }}>
-                            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{it.asset_name}</div>
+                            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{it.asset_name || it.asset_type_name || 'Unnamed Asset'}</div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{it.asset_description || 'No specs provided'}</div>
                           </td>
-                          <td style={{ textAlign: 'center' }}>{it.asset_quantity}</td>
+                          <td>
+                            <div style={{ fontSize: '12px', fontWeight: 500 }}>{it.asset_type_name || '—'}</div>
+                            <div style={{ fontSize: '10px', color: 'var(--text-faint)' }}>{it.asset_group_name || ''}</div>
+                          </td>
+                          <td style={{ fontSize: '11px', textTransform: 'uppercase' }}>{it.procurement || request.procurement || 'NEW'}</td>
+                          <td style={{ textAlign: 'center' }}>{it.asset_quantity || 1}</td>
                           <td style={{ textAlign: 'right', padding: '12px 16px', fontWeight: 600 }}>₹{Number(it.amount_ext_gst || 0).toLocaleString('en-IN')}</td>
                         </tr>
                       ))}
@@ -457,14 +510,37 @@ export default function RequestDetail() {
                 </div>
               </div>
               
-              {request.budgeted_amount !== null && request.budgeted_amount !== undefined && (
-                <div style={{ padding: '16px', background: 'rgba(59,130,246,0.05)', borderRadius: '16px', border: '1px solid rgba(59,130,246,0.15)' }}>
-                  <span style={{ fontSize: '10px', fontWeight: 700, color: '#3b82f6', textTransform: 'uppercase' }}>Remaining Budget Allocation</span>
-                  <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '4px' }}>
-                    ₹{Number(request.budgeted_amount - (request.budget_amount_consumed || 0) - (request.committed_amount || 0)).toLocaleString('en-IN')}
+              {availBudget ? (
+                <div style={{
+                  padding: '16px',
+                  background: availBudget.available_amount < Number(request.amount_ext_gst || 0) ? 'rgba(239,68,68,0.06)' : 'rgba(59,130,246,0.06)',
+                  borderRadius: '16px',
+                  border: `1px solid ${availBudget.available_amount < Number(request.amount_ext_gst || 0) ? 'rgba(239,68,68,0.3)' : 'rgba(59,130,246,0.2)'}`
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontSize: '10px', fontWeight: 700, color: availBudget.available_amount < Number(request.amount_ext_gst || 0) ? '#ef4444' : '#3b82f6', textTransform: 'uppercase' }}>
+                      Available Budget for Asset (FY {availBudget.year})
+                    </span>
+                    {availBudget.available_amount < Number(request.amount_ext_gst || 0) && (
+                      <span className="badge badge-danger" style={{ fontSize: '9px', padding: '2px 6px' }}>Exceeds Available</span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '24px', fontWeight: 800, color: availBudget.available_amount < 0 ? '#ef4444' : 'var(--text-primary)', marginTop: '4px' }}>
+                    ₹{Number(availBudget.available_amount || 0).toLocaleString('en-IN')}
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '6px' }}>
-                    Total: ₹{Number(request.budgeted_amount).toLocaleString('en-IN')} | Pending/Consumed: ₹{Number((request.budget_amount_consumed || 0) + (request.committed_amount || 0)).toLocaleString('en-IN')}
+                    Pool: <strong>{availBudget.entity_name}</strong>{availBudget.is_fallback ? ' (Matched Dept Pool)' : ''}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    Allocated: ₹{Number(availBudget.budgeted_amount).toLocaleString('en-IN')} | Committed: ₹{Number(availBudget.committed_amount).toLocaleString('en-IN')} | Consumed: ₹{Number(availBudget.consumed_amount).toLocaleString('en-IN')}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ padding: '16px', background: 'rgba(245,158,11,0.06)', borderRadius: '16px', border: '1px solid rgba(245,158,11,0.25)' }}>
+                  <span style={{ fontSize: '10px', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase' }}>Available Budget for Asset</span>
+                  <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '6px' }}>No Active Budget Pool Found</div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                    {request.budget_type_name || 'Unmapped'} — verify department allocation before approving.
                   </div>
                 </div>
               )}
@@ -486,20 +562,21 @@ export default function RequestDetail() {
 
             <div style={{ height: '1px', background: 'var(--border-2)', margin: '24px 0' }} />
             
-            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--purple-l)', marginBottom: '16px', textTransform: 'uppercase' }}>Proposed Vendor Panel</div>
+            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--purple-l)', marginBottom: '16px', textTransform: 'uppercase' }}>Proposed Vendor Panel (All 4 Vendors)</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
               {[
                 { name: request.vender_name1, code: request.sap_vender_code1, pref: true },
                 { name: request.vender_name2, code: request.sap_vender_code2 },
-                { name: request.vender_name3, code: request.sap_vender_code3 }
-              ].filter(v => v.name).map((v, i) => (
+                { name: request.vender_name3, code: request.sap_vender_code3 },
+                { name: request.vender_name4, code: request.sap_vender_code4 }
+              ].filter(v => v.name || v.code).map((v, i) => (
                 <div key={i} style={{ 
                   padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--border)', 
                   background: v.pref ? 'var(--bg-hover)' : 'transparent',
                   position: 'relative'
                 }}>
                   {v.pref && <div style={{ position: 'absolute', top: '-8px', right: '12px', background: 'var(--primary)', color: '#000', fontSize: '8px', fontWeight: 900, padding: '1px 6px', borderRadius: '4px' }}>PREF</div>}
-                  <div style={{ fontSize: '13px', fontWeight: 600 }}>{v.name}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 600 }}>{v.name || 'Vendor #' + (i + 1)}</div>
                   <div style={{ fontSize: '10px', color: 'var(--text-faint)', marginTop: '2px' }}>SAP: {v.code || 'Pending Match'}</div>
                 </div>
               ))}

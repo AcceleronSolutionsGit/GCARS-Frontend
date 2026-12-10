@@ -10,6 +10,7 @@ import Requests from './pages/Requests';
 import RequestDetail from './pages/RequestDetail';
 import NewRequest from './pages/NewRequest';
 import NewBulkRequest from './pages/NewBulkRequest';
+import NewLocationRequest from './pages/NewLocationRequest';
 import Reports from './pages/Reports';
 import History from './pages/History';
 import SuperAdmin from './pages/SuperAdmin';
@@ -77,6 +78,7 @@ function AppRoutes() {
       <Route path="/approvals"    element={<PrivateRoute><Layout><Requests defaultView="to_approve" /></Layout></PrivateRoute>} />
       <Route path="/requests/new" element={<PrivateRoute><Layout><NewRequest /></Layout></PrivateRoute>} />
       <Route path="/requests/bulk-new" element={<PrivateRoute><Layout><NewBulkRequest /></Layout></PrivateRoute>} />
+      <Route path="/requests/location-new" element={<PrivateRoute><Layout><NewLocationRequest /></Layout></PrivateRoute>} />
       <Route path="/requests/:id" element={<PrivateRoute><Layout><RequestDetail /></Layout></PrivateRoute>} />
       <Route path="/history"      element={<PrivateRoute><Layout><History /></Layout></PrivateRoute>} />
       <Route path="/reports"      element={<PrivateRoute><Layout><Reports /></Layout></PrivateRoute>} />

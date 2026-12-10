@@ -65,6 +65,7 @@ const PAGE_TITLES = {
   '/approvals':    'Action Required Approvals',
   '/requests/new': 'New Request',
   '/requests/bulk-new': 'New Bulk Request',
+  '/requests/location-new': 'New Location Request',
   '/reports':      'Reports',
   '/history':      'Request History',
   '/superadmin':   'System Administration',
@@ -198,6 +199,12 @@ export default function Layout({ children }) {
               <NavLink to="/requests/bulk-new" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
                  <span className="nav-icon"><Boxes size={18} /></span>
                  <span className="nav-link-label">Bulk Request</span>
+              </NavLink>
+            )}
+            {(isSuperAdmin() || user?.roles?.some(r => ['request_location', 'loc_user', 'location_user'].includes(String(r).toLowerCase())) || user?.permissions?.includes('raise_location_request')) && (
+              <NavLink to="/requests/location-new" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+                 <span className="nav-icon"><Map size={18} /></span>
+                 <span className="nav-link-label">Location Request</span>
               </NavLink>
             )}
           </div>

@@ -218,8 +218,18 @@ export default function Requests({ defaultView = '' }) {
                     </td>
                     <td>
                       <div className="mono" style={{ fontSize: '13px', color: 'var(--primary)', fontWeight: 800 }}>{r.capex_no}</div>
-                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        {r.asset_name}
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <span>{r.asset_name || r.asset_type_display || 'Unnamed Asset'}</span>
+                        {(r.is_multi_asset === 1 || (r.items_count && r.items_count > 1)) && (
+                          <span style={{ fontSize: '9px', background: 'rgba(13,148,136,0.15)', color: 'var(--teal)', border: '1px solid rgba(13,148,136,0.3)', padding: '1px 5px', borderRadius: '4px', textTransform: 'uppercase' }}>
+                            Multi ({r.items_count || 2} items)
+                          </span>
+                        )}
+                        {r.is_loc_request === 'Y' && (
+                          <span style={{ fontSize: '9px', background: 'rgba(59,130,246,0.15)', color: '#3b82f6', border: '1px solid rgba(59,130,246,0.3)', padding: '1px 5px', borderRadius: '4px', textTransform: 'uppercase' }}>
+                            Location Req
+                          </span>
+                        )}
                         {r.request_type === 'BULK' && <span style={{ fontSize: '9px', background: 'var(--primary)', color: '#fff', padding: '1px 5px', borderRadius: '4px', textTransform: 'uppercase' }}>Bulk</span>}
                       </div>
                     </td>

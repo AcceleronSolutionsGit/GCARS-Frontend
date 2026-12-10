@@ -83,6 +83,13 @@ export default function BudgetAllocation() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null); // { mode: 'add' | 'edit', id?: number }
   const [bulkModal, setBulkModal] = useState(false);
+  const [uploadYear, setUploadYear] = useState(new Date().getFullYear());
+  const [overrideYear, setOverrideYear] = useState(false);
+  const [copyYearModal, setCopyYearModal] = useState(false);
+  const [copySourceYear, setCopySourceYear] = useState(new Date().getFullYear());
+  const [copyTargetYear, setCopyTargetYear] = useState(new Date().getFullYear() + 1);
+  const [copyAdjPct, setCopyAdjPct] = useState('0');
+  const [copyingYear, setCopyingYear] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [csvRows, setCsvRows] = useState([]);
   const [csvError, setCsvError] = useState('');
@@ -274,26 +281,29 @@ export default function BudgetAllocation() {
   };
 
   const downloadTemplateCSV = () => {
+    const targetYr = uploadYear || yearFilter;
+    const headers = ['sbu', 'broad_function', 'location', 'asset_group', 'asset_type', 'budget_type', 'year', 'budgeted_amount', 'description'];
     const sampleSbu = sbus[0]?.sbu_name || 'Mining';
     const sampleFun = functions[0]?.b_func || 'IT';
     const sampleLoc = locations[0]?.location || 'Kolkata';
-    const sampleAt  = assetTypes[0]?.asset_name || '';
-
-    const headers = ['sbu', 'broad_function', 'location', 'asset_group', 'asset_type', 'budget_type', 'year', 'budgeted_amount', 'description'];
-    const example1 = [sampleSbu, sampleFun, sampleLoc, 'IT', sampleAt, 'CAPEX Budgeted', String(yearFilter), '2500000', 'Annual IT CAPEX Allocation'];
-    const example2 = ['ALL', sampleFun, sampleLoc, 'Non IT', '', 'OPEX', String(yearFilter), '1000000', 'Operational Expense Pool'];
+    const sampleRows = [
+      ['ALL', 'ALL', 'ALL', 'IT', 'ALL', 'CAPEX Budgeted', targetYr, '10000000', `Org-wide ALL IT CAPEX Budget (${targetYr})`],
+      ['ALL', 'ALL', 'ALL', 'Non IT', 'ALL', 'CAPEX Budgeted', targetYr, '25000000', `Org-wide ALL Non-IT CAPEX Budget (${targetYr})`],
+      ['ALL', 'ALL', 'ALL', 'IT', 'ALL', 'OPEX', targetYr, '5000000', `Org-wide ALL IT OPEX Budget (${targetYr})`],
+      [sampleSbu, sampleFun, 'ALL', 'IT', 'ALL', 'CAPEX Budgeted', targetYr, '2500000', `SBU + Function Budget (All Locations) (${targetYr})`],
+      [sampleSbu, sampleFun, sampleLoc, 'Non IT', 'ALL', 'CAPEX Budgeted', targetYr, '1500000', `Specific Location Budget (${targetYr})`]
+    ];
 
     const csvContent = '\uFEFF' + [
       headers.join(','),
-      example1.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','),
-      example2.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
+      ...sampleRows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
     ].join('\r\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `GCARS_Budget_Upload_Template_${yearFilter}.csv`;
+    a.download = `GCARS_Budget_Upload_Template_${targetYr}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -407,11 +417,13 @@ export default function BudgetAllocation() {
     try {
       const { data } = await api.post('/superadmin/allocations/bulk-upload', {
         allocations: csvRows,
-        defaultYear: yearFilter
+        defaultYear: uploadYear || yearFilter,
+        overrideYear
       });
       if (data.success) {
         setUploadResult(data);
         toast.success(data.message || 'Budgets uploaded successfully');
+        if (Number(uploadYear) !== Number(yearFilter)) setYearFilter(Number(uploadYear));
         fetchAllocations();
       }
     } catch (err) {
@@ -421,9 +433,31 @@ export default function BudgetAllocation() {
     }
   };
 
+  const handleCopyYearSubmit = async (e) => {
+    e.preventDefault();
+    setCopyingYear(true);
+    try {
+      const { data } = await api.post('/superadmin/allocations/copy-year', {
+        sourceYear: Number(copySourceYear),
+        targetYear: Number(copyTargetYear),
+        adjustmentPct: Number(copyAdjPct || 0)
+      });
+      if (data.success) {
+        toast.success(data.message);
+        setCopyYearModal(false);
+        setYearFilter(Number(copyTargetYear));
+        fetchAllocations();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to initialize new calendar year');
+    } finally {
+      setCopyingYear(false);
+    }
+  };
+
   const years = useMemo(() => {
     const current = new Date().getFullYear();
-    return [current - 1, current, current + 1, current + 2];
+    return [current - 1, current, current + 1, current + 2, current + 3];
   }, []);
 
   return (
@@ -440,7 +474,10 @@ export default function BudgetAllocation() {
           <button className="btn btn-ghost" onClick={exportAllocationsCSV} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Download size={18} /> Export CSV
           </button>
-          <button className="btn btn-ghost" onClick={openBulkModal} style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid var(--primary)', color: 'var(--primary)' }}>
+          <button className="btn btn-ghost" onClick={() => { setCopySourceYear(yearFilter); setCopyTargetYear(Number(yearFilter) + 1); setCopyAdjPct('0'); setCopyYearModal(true); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid var(--border)' }}>
+            <FileSpreadsheet size={18} /> Initialize New Year
+          </button>
+          <button className="btn btn-ghost" onClick={() => { setUploadYear(yearFilter); setOverrideYear(false); openBulkModal(); }} style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid var(--primary)', color: 'var(--primary)' }}>
             <Upload size={18} /> Bulk Upload CSV
           </button>
           <button className="btn btn-primary btn-lg" onClick={() => openModal('add')} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -852,12 +889,25 @@ export default function BudgetAllocation() {
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '72vh', overflowY: 'auto' }}>
               <div style={{ padding: '14px 16px', background: 'var(--bg-2)', borderRadius: '10px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                 <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-                  <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>CSV Columns</div>
+                  <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>CSV Columns (Use <code>ALL</code> for Org-wide / All SBU / All Functions / All Locations)</div>
                   <code>sbu, broad_function, location, asset_group, asset_type, budget_type, year, budgeted_amount, description</code>
                 </div>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={downloadTemplateCSV} style={{ border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Download size={14} /> Download Template CSV
+                  <Download size={14} /> Download Template CSV ({uploadYear})
                 </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', alignItems: 'center', padding: '12px 14px', background: 'var(--bg-2)', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ marginBottom: '4px' }}>Target Calendar Year</label>
+                  <select className="form-control" value={uploadYear} onChange={e => setUploadYear(Number(e.target.value))}>
+                    {years.map(y => <option key={y} value={y}>Calendar Year {y}</option>)}
+                  </select>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', cursor: 'pointer', marginTop: '18px' }}>
+                  <input type="checkbox" checked={overrideYear} onChange={e => setOverrideYear(e.target.checked)} />
+                  <span>Force all uploaded rows into Calendar Year <strong>{uploadYear}</strong></span>
+                </label>
               </div>
 
               <div className="form-group">
@@ -943,9 +993,52 @@ export default function BudgetAllocation() {
                 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
               >
                 <Upload size={16} />
-                {uploading ? 'Uploading Budgets...' : `Upload ${csvRows.length} Budget Row(s)`}
+                {uploading ? 'Uploading Budgets...' : `Upload ${csvRows.length} Budget Row(s) for ${uploadYear}`}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Initialize New Calendar Year Modal */}
+      {copyYearModal && (
+        <div className="modal-overlay" onClick={() => setCopyYearModal(false)}>
+          <div className="modal fade-in-up" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px', width: '95%' }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0 }}>Initialize New Calendar Year Budgets</h3>
+              <button className="btn btn-ghost btn-icon" onClick={() => setCopyYearModal(false)}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleCopyYearSubmit}>
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
+                  Roll over all active budget allocations from a source year into a new calendar year with zeroed consumption/commitments. Existing rows in the target year are preserved.
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div className="form-group">
+                    <label className="form-label">Copy From Year</label>
+                    <select className="form-control" value={copySourceYear} onChange={e => setCopySourceYear(Number(e.target.value))}>
+                      {years.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Target New Year</label>
+                    <select className="form-control" value={copyTargetYear} onChange={e => setCopyTargetYear(Number(e.target.value))}>
+                      {years.map(y => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Optional Budget Adjustment (%)</label>
+                  <input type="number" step="0.5" className="form-control" value={copyAdjPct} onChange={e => setCopyAdjPct(e.target.value)} placeholder="0 (exact copy), 10 (+10%)" />
+                </div>
+              </div>
+              <div className="modal-footer" style={{ background: 'var(--bg-hover)', borderTopColor: 'var(--border)' }}>
+                <button type="button" className="btn btn-ghost" onClick={() => setCopyYearModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={copyingYear || copySourceYear === copyTargetYear}>
+                  {copyingYear ? 'Initializing...' : `Initialize ${copyTargetYear} Budgets`}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
